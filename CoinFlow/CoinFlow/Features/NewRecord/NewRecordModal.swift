@@ -100,6 +100,39 @@ struct NewRecordModal: View {
             )
             .presentationDetents([.medium, .large])
         }
+        .alert("🔔 重复账单提示", isPresented: Binding(
+            get: { vm.pendingDuplicates != nil },
+            set: { if !$0 { vm.clearDuplicates() } }
+        )) {
+            Button("放弃", role: .cancel) { vm.clearDuplicates() }
+            Button("保存") {
+                Task {
+                    if let saved = await vm.forceSave() {
+                        Haptics.success()
+                        onSaved?(saved)
+                        dismiss()
+                    } else {
+                        Haptics.error()
+                    }
+                }
+            }
+        } message: {
+            Text(duplicateAlertMessage)
+        }
+    }
+
+    private var duplicateAlertMessage: String {
+        guard let dups = vm.pendingDuplicates,
+              let first = dups.first?.existingRecord else { return "" }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "zh_CN")
+        f.dateFormat = "M月d日 HH:mm"
+        let timeStr = f.string(from: first.occurredAt)
+        let amountStr = "¥" + AmountFormatter.display(first.amount)
+        let count = dups.count
+        return count == 1
+            ? "\(timeStr) 有一笔 \(amountStr) 的账单重复啦，请检查后提交"
+            : "\(timeStr) 有 \(count) 笔相同金额的账单重复啦，请检查后提交"
     }
 
     // MARK: - Clamped Toast（金额超限彩蛋）

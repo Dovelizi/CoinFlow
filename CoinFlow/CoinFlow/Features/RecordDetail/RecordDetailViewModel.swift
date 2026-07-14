@@ -81,7 +81,7 @@ final class RecordDetailViewModel: ObservableObject {
     var occurredAtDisplay: String {
         let f = DateFormatter()
         f.locale = Locale(identifier: "zh_CN")
-        f.dateFormat = "yyyy-MM-dd HH:mm"
+        f.dateFormat = "yyyy-MM-dd HH:mm:ss"
         return f.string(from: original.occurredAt)
     }
 

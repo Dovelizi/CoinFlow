@@ -25,7 +25,9 @@ DEPLOYMENT_TARGET = "16.0"
 # 注：每次重新运行本脚本后，需在 Xcode → CoinFlow target → Signing & Capabilities
 # 手动选一次 Team（Personal Team 个人 free 账号）。无法在脚本里固化 Team ID
 # 因为 free 个人账号的 Team ID 每个 Apple ID 不同，且不在 keychain 里可读。
+# 注：DEVELOPMENT_TEAM 已固化到下方 build settings，如需更换团队请在 Xcode 中修改。
 SWIFT_VERSION = "5.9"
+DEVELOPMENT_TEAM = "LGH25UAN4G"
 
 # --------------------------------------------------------------------------
 # Source files (compiled into the app target)
@@ -147,6 +149,13 @@ SOURCE_FILES: list[str] = [
     "Features/Sync/SyncStatusView.swift",
     "Features/Settings/DataImportExportView.swift",
     "Features/Settings/AppearanceSettingsView.swift",
+    # bill-import — 账单导入（支付宝 CSV / 微信 XLSX）
+    "Features/Settings/BillImport/BillImportParser.swift",
+    "Features/Settings/BillImport/BillImportCategoryMapper.swift",
+    "Features/Settings/BillImport/BillImportViewModel.swift",
+    "Features/Settings/BillImport/BillImportPreviewView.swift",
+    "Features/Settings/BillImport/BillImportPlatformPickerView.swift",
+    "Features/Settings/BillImport/XLSXParser.swift",
     # M9 — 飞书多维表格同步（取代 Firebase / E2EE）
     "Data/Feishu/FeishuConfig.swift",
     "Data/Feishu/FeishuTokenManager.swift",
@@ -204,6 +213,14 @@ SOURCE_FILES: list[str] = [
     "Features/NewRecord/AAPayerPickerSheet.swift",
     # 远程附件加载器（OCR 截图从飞书下载）
     "Data/Storage/RemoteAttachmentLoader.swift",
+    # M13 — 账单分组（BillGroup）
+    "Data/Models/BillGroup.swift",
+    "Data/Repositories/BillGroupRepository.swift",
+    "Features/Common/EmojiPickerView.swift",
+    "Features/NewRecord/BillGroupCreateSheet.swift",
+    "Features/NewRecord/BillGroupPickerSheet.swift",
+    "Features/Stats/Views/StatsBillGroupView.swift",
+    "Features/Stats/Views/StatsBillGroupDetailView.swift",
 ]
 
 # --------------------------------------------------------------------------
@@ -217,6 +234,9 @@ TEST_FILES: list[str] = [
     "CoinFlowTests/FeishuTokenManagerTests.swift",
     "CoinFlowTests/RecordBitableMapperTests.swift",
     "CoinFlowTests/CategoryIconLibraryTests.swift",
+    "CoinFlowTests/BillImportParserTests.swift",
+    "CoinFlowTests/BillImportCategoryMapperTests.swift",
+    "CoinFlowTests/XLSXParserTests.swift",
 ]
 
 # --------------------------------------------------------------------------
@@ -260,6 +280,14 @@ SPM_PACKAGES: list[dict] = [
         # M10-Fix3 · SwiftUI 原生 Markdown 渲染：GFM 全支持（表格/代码块/任务列表）
         # iOS 15+；transitive 依赖 NetworkImage + swift-cmark 由 SPM 自动解析
         # 库进维护模式但 2.4.1 版本稳定可用（3.8k stars，5 年迭代）
+    },
+    {
+        "repo":     "https://github.com/weichsel/ZIPFoundation",
+        "minVer":   "0.9.19",
+        "products": ["ZIPFoundation"],
+        # bill-import-refactor · WeChat XLSX 账单解析需要 ZIP 解压
+        # XLSX 本质是 ZIP 压缩的 XML 文件集，ZIPFoundation 提供纯 Swift 的 Archive 读写
+        # MIT license，2.6k+ stars
     },
 ]
 
@@ -917,6 +945,7 @@ def generate() -> str:
         \t\t\t\tMARKETING_VERSION = 1.0;
         \t\t\t\tPRODUCT_BUNDLE_IDENTIFIER = {BUNDLE_ID};
         \t\t\t\tPRODUCT_NAME = "$(TARGET_NAME)";
+        \t\t\t\tDEVELOPMENT_TEAM = {DEVELOPMENT_TEAM};
         \t\t\t\tSWIFT_EMIT_LOC_STRINGS = YES;
         \t\t\t\tSWIFT_VERSION = {SWIFT_VERSION};
         \t\t\t\tTARGETED_DEVICE_FAMILY = "1,2";
@@ -946,6 +975,7 @@ def generate() -> str:
         \t\t\t\tMARKETING_VERSION = 1.0;
         \t\t\t\tPRODUCT_BUNDLE_IDENTIFIER = {BUNDLE_ID};
         \t\t\t\tPRODUCT_NAME = "$(TARGET_NAME)";
+        \t\t\t\tDEVELOPMENT_TEAM = {DEVELOPMENT_TEAM};
         \t\t\t\tSWIFT_EMIT_LOC_STRINGS = YES;
         \t\t\t\tSWIFT_VERSION = {SWIFT_VERSION};
         \t\t\t\tTARGETED_DEVICE_FAMILY = "1,2";

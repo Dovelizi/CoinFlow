@@ -143,34 +143,23 @@ struct RecordDetailSheet: View {
                 )
                 .presentationDetents([.medium, .large])
             }
-            // 删除确认：底部 ActionSheet 样式（confirmationDialog 在 iOS 15+ 底部弹出）
-            .confirmationDialog(
-                "删除这笔流水？",
-                isPresented: $showDeleteConfirm,
-                titleVisibility: .visible
-            ) {
-                Button("都删除（本地 + 云端）", role: .destructive) {
-                    vm.delete(localOnly: false)
-                    dismiss()
-                }
+            .alert("删除这笔流水？", isPresented: $showDeleteConfirm) {
                 Button("仅删除本地") {
                     vm.delete(localOnly: true)
                     dismiss()
                 }
-                Button("取消", role: .cancel) {}
+                Button("都删除（本地 + 云端）", role: .destructive) {
+                    vm.delete(localOnly: false)
+                    dismiss()
+                }
             } message: {
                 Text("「仅删除本地」不会影响飞书多维表格中的记录；下次从飞书拉取时该记录会被重新同步到本地。")
             }
-            // 未保存就关闭：二次确认
-            .confirmationDialog(
-                "放弃未保存的修改？",
-                isPresented: $showDiscardConfirm,
-                titleVisibility: .visible
-            ) {
+            .alert("放弃未保存的修改？", isPresented: $showDiscardConfirm) {
+                Button("继续编辑", role: .cancel) {}
                 Button("放弃修改", role: .destructive) {
                     dismiss()
                 }
-                Button("继续编辑", role: .cancel) {}
             }
         }
         .themedSheetSurface()

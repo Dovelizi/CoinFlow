@@ -4,6 +4,18 @@
 import Foundation
 import SQLCipher
 
+// MARK: - Duplicate Detection
+
+enum DuplicateSeverity {
+    case possible   // 分钟匹配
+    case likely     // 秒级匹配
+}
+
+struct DuplicateInfo {
+    let existingRecord: Record
+    let severity: DuplicateSeverity
+}
+
 /// 流水查询条件。
 struct RecordQuery {
     var ledgerId: String?
@@ -29,6 +41,9 @@ protocol RecordRepository {
     func findByAASettlementId(_ aaSettlementId: String) throws -> [Record]
     func list(_ query: RecordQuery) throws -> [Record]
     func pendingSync(limit: Int) throws -> [Record]
+
+    /// 查找疑似重复记录：同账本 + 同金额 + 同分钟。秒级匹配返回 .likely，仅分钟匹配返回 .possible。
+    func findDuplicates(occurredAt: Date, amount: Decimal, ledgerId: String) throws -> [DuplicateInfo]
 
     /// 同步队列用：记录一次同步尝试结果。
     func markSyncing(ids: [String]) throws
@@ -134,6 +149,34 @@ final class SQLiteRecordRepository: RecordRepository {
             try stmt.stepDone()
         }
         RecordChangeNotifier.broadcast(recordIds: [record.id])
+    }
+
+    // MARK: - Duplicate Detection
+
+    func findDuplicates(occurredAt: Date, amount: Decimal, ledgerId: String) throws -> [DuplicateInfo] {
+        let sql = """
+        SELECT \(Self.columns) FROM record
+        WHERE ledger_id = ?
+          AND amount = ?
+          AND deleted_at IS NULL
+          AND strftime('%Y-%m-%d %H:%M', occurred_at, 'unixepoch') = strftime('%Y-%m-%d %H:%M', ?, 'unixepoch')
+        """
+        let calendar = Calendar.current
+        let targetSecond = calendar.component(.second, from: occurredAt)
+        return try db.withHandle { handle -> [DuplicateInfo] in
+            let stmt = try PreparedStatement(sql: sql, handle: handle)
+            stmt.bind(1, ledgerId)
+            stmt.bind(2, amount)
+            stmt.bind(3, occurredAt)
+            var out: [DuplicateInfo] = []
+            while try stmt.hasNext() {
+                let record = Self.decode(stmt)
+                let recordSecond = calendar.component(.second, from: record.occurredAt)
+                let severity: DuplicateSeverity = recordSecond == targetSecond ? .likely : .possible
+                out.append(DuplicateInfo(existingRecord: record, severity: severity))
+            }
+            return out
+        }
     }
 
     // MARK: - Delete（软删）

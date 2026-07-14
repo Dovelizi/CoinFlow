@@ -11,6 +11,7 @@
 
 import SwiftUI
 import UniformTypeIdentifiers
+import UIKit
 
 struct DataImportExportView: View {
 
@@ -20,6 +21,16 @@ struct DataImportExportView: View {
     @State private var exportError: String?
     @State private var exportShareItem: ShareItem?
     @State private var placeholderAlert: PlaceholderAlert?
+    @State private var showPlatformPicker = false
+    @State private var selectedPlatform: ImportPlatform?
+    /// Saved when user picks a platform; survives the file picker lifecycle (since
+    /// `selectedPlatform` is cleared on file picker dismiss *before* the async copy).
+    @State private var pendingImportPlatform: ImportPlatform?
+    @State private var showDocumentPicker = false
+    @State private var importFileURL: URL?
+    @State private var navigateToPreview = false
+    @State private var isPreparingFile = false
+    @State private var preparationError: String?
 
     private struct ShareItem: Identifiable {
         let id = UUID()
@@ -66,6 +77,94 @@ struct DataImportExportView: View {
                 message: Text(alert.message),
                 dismissButton: .default(Text("知道了"))
             )
+        }
+        .alert("文件错误", isPresented: Binding(
+            get: { preparationError != nil },
+            set: { if !$0 { preparationError = nil } }
+        )) {
+            Button("知道了", role: .cancel) {}
+        } message: {
+            Text(preparationError ?? "")
+        }
+        .overlay {
+            if isPreparingFile {
+                ZStack {
+                    Color.black.opacity(0.3).ignoresSafeArea()
+                    VStack(spacing: NotionTheme.space4) {
+                        ProgressView()
+                            .scaleEffect(1.2)
+                        Text("正在准备文件...")
+                            .font(NotionFont.body())
+                            .foregroundStyle(Color.inkPrimary)
+                        Text("如果文件在 iCloud 中，可能需要下载")
+                            .font(NotionFont.small())
+                            .foregroundStyle(Color.inkSecondary)
+                    }
+                    .padding(24)
+                    .background(RoundedRectangle(cornerRadius: NotionTheme.radiusLG).fill(Color.appCanvas))
+                }
+            }
+        }
+        .fileImporter(
+            isPresented: $showDocumentPicker,
+            allowedContentTypes: importContentTypes
+        ) { result in
+            switch result {
+            case .success(let url):
+                print("[BillImport] Step1 .fileImporter success: \(url.lastPathComponent)")
+                let gotAccess = url.startAccessingSecurityScopedResource()
+                print("[BillImport] Step2 startAccessingSecurityScopedResource: \(gotAccess)")
+                isPreparingFile = true
+                preparationError = nil
+
+                Task {
+                    defer {
+                        if gotAccess { url.stopAccessingSecurityScopedResource() }
+                        isPreparingFile = false
+                    }
+
+                    guard gotAccess else {
+                        preparationError = "无法访问所选文件，请重试。"
+                        return
+                    }
+
+                    print("[BillImport] Step3 calling copyToSandbox...")
+                    if let sandboxURL = await copyToSandbox(url: url) {
+                        print("[BillImport] Step4 copyToSandbox success: \(sandboxURL.lastPathComponent)")
+                        importFileURL = sandboxURL
+                        navigateToPreview = true
+                    } else {
+                        print("[BillImport] Step4 copyToSandbox FAILED for: \(url.lastPathComponent)")
+                        preparationError = "无法读取所选文件。请确认文件已下载到本地（非 iCloud 云端），且格式正确。"
+                    }
+                }
+
+            case .failure(let error):
+                print("[BillImport] Step1 .fileImporter error: \(error)")
+                preparationError = "选择文件失败：\(error.localizedDescription)"
+            }
+        }
+        // Platform picker → file importer trigger
+        .navigationDestination(isPresented: $showPlatformPicker) {
+            BillImportPlatformPickerView { platform in
+                selectedPlatform = platform
+                showPlatformPicker = false
+            }
+        }
+        .onChange(of: selectedPlatform) { platform in
+            guard let p = platform else { return }
+            pendingImportPlatform = p
+            showDocumentPicker = true
+        }
+        .onChange(of: showDocumentPicker) { isShowing in
+            if !isShowing { selectedPlatform = nil }
+        }
+        .sheet(isPresented: $navigateToPreview, content: previewSheet)
+        .onChange(of: navigateToPreview) { isShowing in
+            if !isShowing {
+                pendingImportPlatform = nil
+                importFileURL = nil
+            }
         }
     }
 
@@ -137,13 +236,10 @@ struct DataImportExportView: View {
             VStack(spacing: 0) {
                 exportRow(
                     icon: "doc.badge.plus",
-                    title: "从 CSV 导入",
-                    rightText: "V2 开放"
+                    title: "导入账单文件（CSV / XLSX）",
+                    rightText: nil
                 ) {
-                    placeholderAlert = .init(
-                        title: "即将上线",
-                        message: "CSV 导入会校验列名 / 时间格式 / 分类映射，避免破坏本地数据。此链路留到 V2。"
-                    )
+                    showPlatformPicker = true
                 }
                 innerDivider
                 exportRow(
@@ -218,6 +314,79 @@ struct DataImportExportView: View {
     private var innerDivider: some View {
         Rectangle().fill(Color.divider).frame(height: 0.5)
             .padding(.leading, NotionTheme.space5 + 24 + NotionTheme.space5)
+    }
+
+    // MARK: - Preview Sheet
+
+    @ViewBuilder
+    private func previewSheet() -> some View {
+        if let url = importFileURL, let platform = pendingImportPlatform {
+            NavigationStack {
+                BillImportPreviewView(vm: BillImportViewModel(platform: platform), fileURL: url)
+                    .onAppear {
+                        print("[BillImport] Step5 preview sheet: platform=\(platform.rawValue), file=\(url.lastPathComponent)")
+                    }
+            }
+        } else {
+            Color.clear.onAppear {
+                print("[BillImport] Step5 FAILED: platform=\(pendingImportPlatform?.rawValue ?? "nil"), url=\(importFileURL?.lastPathComponent ?? "nil")")
+            }
+        }
+    }
+
+    // MARK: - File import helpers
+
+    /// Allowed content types based on selected platform.
+    private var importContentTypes: [UTType] {
+        switch selectedPlatform {
+        case .alipay: return [.commaSeparatedText]
+        case .wechat: return [.spreadsheet]
+        case .none:   return [.commaSeparatedText, .spreadsheet]
+        }
+    }
+
+    /// 将安全域文件拷贝到 App 沙盒临时目录。
+    /// 先尝试直接拷贝（调用方已通过 startAccessingSecurityScopedResource() 获取访问权限），
+    /// 失败时再用 NSFileCoordinator 触发 iCloud 下载后重试。
+    /// 调用方必须在主线程先调用 url.startAccessingSecurityScopedResource()，并在操作完成后
+    /// 在主线程调用 url.stopAccessingSecurityScopedResource()。
+    private func copyToSandbox(url: URL) async -> URL? {
+        let sandboxURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+            .appendingPathExtension(url.pathExtension.isEmpty ? "csv" : url.pathExtension)
+
+        return await Task.detached {
+            // 策略 1：直接拷贝（安全域已在主线程获取，进程内跨线程有效）
+            do {
+                try FileManager.default.copyItem(at: url, to: sandboxURL)
+                print("[BillImport] copyToSandbox: direct copy succeeded")
+                return sandboxURL as URL?
+            } catch {
+                print("[BillImport] copyToSandbox: direct copy failed (\(error.localizedDescription)), trying coordinator...")
+            }
+
+            // 策略 2：NSFileCoordinator 兜底（触发 iCloud 下载、跨进程协调）
+            do {
+                let fileCoordinator = NSFileCoordinator(filePresenter: nil)
+                var coordinatorError: NSError?
+                var copyError: Error?
+                fileCoordinator.coordinate(readingItemAt: url, options: .withoutChanges, error: &coordinatorError) { coordinatedURL in
+                    do {
+                        try FileManager.default.copyItem(at: coordinatedURL, to: sandboxURL)
+                    } catch {
+                        copyError = error
+                    }
+                }
+                if let coordinatorError { throw coordinatorError }
+                if let copyError { throw copyError }
+                print("[BillImport] copyToSandbox: coordinator copy succeeded")
+                return sandboxURL as URL?
+            } catch {
+                print("[BillImport] copyToSandbox: coordinator copy also failed: \(error)")
+                try? FileManager.default.removeItem(at: sandboxURL)
+                return nil
+            }
+        }.value
     }
 
     // MARK: - Export actions
