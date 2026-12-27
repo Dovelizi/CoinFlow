@@ -322,17 +322,6 @@ struct MainTabView: View {
         if LGAThemeRuntime.isLieflat {
             Capsule()
                 .fill(LieflatPalette.current.inverseFill.opacity(highlighted ? 1.0 : 1.0))
-        } else if LGAThemeRuntime.isAnimalIsland {
-            Capsule()
-                .fill(highlighted
-                      ? AnimalIslandTheme.primaryColor.opacity(0.28)
-                      : AnimalIslandTheme.primaryColor.opacity(0.16))
-                .overlay(
-                    Capsule().strokeBorder(
-                        highlighted ? AnimalIslandTheme.primaryColor.opacity(0.6)
-                                    : AnimalIslandTheme.borderColor.opacity(0.55),
-                        lineWidth: highlighted ? 2 : 1.5)
-                )
         } else if LGAThemeRuntime.isEnabled {
             Capsule()
                 .fill(highlighted

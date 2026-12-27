@@ -85,9 +85,8 @@ struct SettingsView: View {
         themeStore.isEnabled ? LGATheme.textSecondary : Color.inkSecondary
     }
 
-    /// 导航栏标题色（Animal Island → 暖棕；DarkLiquid → 白；Notion → 墨水黑）
+    /// 导航栏标题色（Lieflat → 纸墨；Liquid Glass → 白；Notion → 墨水黑）
     private var navTitleColor: Color {
-        if themeStore.kind == .animalIsland { return AnimalIslandTheme.textPrimary }
         if themeStore.kind == .lieflat { return LieflatPalette.current.ink }
         return themeStore.isEnabled ? Color.white : Color.inkPrimary
     }
@@ -877,8 +876,8 @@ struct SettingsView: View {
         switch themeStore.kind {
         case .notion:        themeName = "Dark Notion"
         case .liquidGlass:   themeName = "Liquid Glass"
-        case .animalIsland:  themeName = "Animal Island"
-        case .lieflat:       themeName = "Lieflat Mono"
+        case .lieflat:
+            return "Lieflat Mono · \(themeStore.lieflatSystem.shortName)"
         }
         return "\(themeName) · \(amountTint.palette.displayName)"
     }

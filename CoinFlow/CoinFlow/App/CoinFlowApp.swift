@@ -83,10 +83,10 @@ struct CoinFlowApp: App {
         }
     }
 
-    /// 主题亮暗：Animal Island 与 Lieflat Mono 用浅色纸面，其余走深色
+    /// 主题亮暗：Lieflat Mono 用浅色纸面，其余走深色
     private var preferredScheme: ColorScheme {
         switch themeStore.kind {
-        case .animalIsland, .lieflat: return .light
+        case .lieflat: return .light
         default: return .dark
         }
     }

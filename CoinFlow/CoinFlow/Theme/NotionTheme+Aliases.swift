@@ -6,9 +6,6 @@
 // 这里有意不修改 NotionTheme.swift（脚本生成物，禁止手改）。
 // 后续 gen_tokens.py 的 swiftui emitter 修复 camelCase 后，本文件可整体删除。
 //
-// Theme bridging (Animal Island): 当用户选择 Animal Island 主题时，
-// 所有 ink/hover/surface token 自动切换为动森暖色调，无需逐文件修改。
-
 import SwiftUI
 
 // MARK: - Color aliases (snake → camel) · 主题感知桥接
@@ -16,79 +13,64 @@ import SwiftUI
 extension Color {
     // MARK: Canvas / 根背景
     static var canvasBG: Color {
-        if LGAThemeRuntime.isAnimalIsland { return AnimalIslandTheme.bgCanvas }
         if LGAThemeRuntime.isLieflat { return LieflatPalette.current.bg }
         return .canvas_bg
     }
     static var sidebarBG: Color {
-        if LGAThemeRuntime.isAnimalIsland { return AnimalIslandTheme.bgSecondary }
         if LGAThemeRuntime.isLieflat { return LieflatPalette.current.chipFill }
         return .sidebar_bg
     }
     static var surfaceOverlay: Color {
-        if LGAThemeRuntime.isAnimalIsland { return AnimalIslandTheme.bgContent }
         if LGAThemeRuntime.isLieflat { return LieflatPalette.current.card }
         return .surface_overlay
     }
 
     // MARK: 文字色
     static var inkPrimary: Color {
-        if LGAThemeRuntime.isAnimalIsland { return AnimalIslandTheme.textPrimary }
         if LGAThemeRuntime.isLieflat { return LieflatPalette.current.ink }
         return .text_primary
     }
     static var inkSecondary: Color {
-        if LGAThemeRuntime.isAnimalIsland { return AnimalIslandTheme.textSecondary }
         if LGAThemeRuntime.isLieflat { return LieflatPalette.current.inkSecondary }
         return .text_secondary
     }
     static var inkTertiary: Color {
-        if LGAThemeRuntime.isAnimalIsland { return AnimalIslandTheme.textMuted }
         if LGAThemeRuntime.isLieflat { return LieflatPalette.current.inkTertiary }
         return .text_tertiary
     }
     static var inkDisabled: Color {
-        if LGAThemeRuntime.isAnimalIsland { return AnimalIslandTheme.textDisabled }
         if LGAThemeRuntime.isLieflat { return LieflatPalette.current.inkFaint }
         return .text_disabled
     }
 
     // MARK: 表面 / 悬浮色
     static var hoverBg: Color {
-        // AI 用 bgSecondary 暖黄褐 85% 不透明，让 chip/按钮底色与暖调渐变融合
-        if LGAThemeRuntime.isAnimalIsland { return AnimalIslandTheme.bgSecondary.opacity(0.85) }
         if LGAThemeRuntime.isLieflat { return LieflatPalette.current.chipFill }
         return .hover_bg
     }
     static var hoverBgStrong: Color {
-        if LGAThemeRuntime.isAnimalIsland { return AnimalIslandTheme.borderColor.opacity(0.35) }
         if LGAThemeRuntime.isLieflat { return LieflatPalette.current.chipFillStrong }
         return .hover_bg_strong
     }
     static var selectedBg: Color {
-        if LGAThemeRuntime.isAnimalIsland { return AnimalIslandTheme.primaryBg }
         if LGAThemeRuntime.isLieflat { return LieflatPalette.current.chipFill }
         return .selected_bg
     }
 
-    // `.divider` / `.border` — 保持 Notion 原义（AI 主题下自然降级，border 对比度足够）
+    // `.divider` / `.border` — 保持 Notion 原义
     static var accentBlue: Color {
-        if LGAThemeRuntime.isAnimalIsland { return AnimalIslandTheme.primaryColor }
         if LGAThemeRuntime.isLieflat { return LieflatPalette.current.data }
         return .accent_blue
     }
     static var accentBlueBG: Color {
-        if LGAThemeRuntime.isAnimalIsland { return AnimalIslandTheme.primaryBg }
         if LGAThemeRuntime.isLieflat { return LieflatPalette.current.data.opacity(0.12) }
         return .accent_blue_bg
     }
     static var textCode: Color {
-        if LGAThemeRuntime.isAnimalIsland { return AnimalIslandTheme.textSecondary }
         if LGAThemeRuntime.isLieflat { return LieflatPalette.current.inkSecondary }
         return .text_code
     }
     static var bgCodeInline: Color {
-        if LGAThemeRuntime.isAnimalIsland { return AnimalIslandTheme.bgSecondary.opacity(0.7) }
         if LGAThemeRuntime.isLieflat { return LieflatPalette.current.chipFill }
         return .bg_code_inline
     }
@@ -118,10 +100,9 @@ extension NotionTheme {
     static let iconPage: CGFloat = 28
 
     /// Hairline / border stroke 宽度 token。
-    /// Notion: 0.5pt hairline；Animal Island: 2pt 游戏边框（SKILL §1 边框节）。
+    /// Notion: 0.5pt hairline；Lieflat: 0.75pt hairline。
     static var borderWidth: CGFloat {
         switch LGAThemeStore.shared.kind {
-        case .animalIsland: return 2
         case .lieflat:      return 0.75
         default:            return 0.5
         }

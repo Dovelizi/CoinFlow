@@ -136,6 +136,7 @@ SOURCE_FILES: list[str] = [
     "Features/Stats/Views/StatsBudgetView.swift",
     "Features/Stats/Views/StatsAABalanceView.swift",
     "Features/Stats/Views/StatsCategoryDetailView.swift",
+    "Features/Stats/Views/LieflatStatsReports.swift",
     # M6-B — 云服务真接入
     "Features/Voice/LLMTextClient.swift",
     "Features/Voice/BillsPromptBuilder.swift",
@@ -172,9 +173,6 @@ SOURCE_FILES: list[str] = [
     "Theme/LiquidGlassATheme.swift",
     "Theme/LiquidGlassRealTheme.swift",
     # Theme — Animal Island 动森主题（2026-05-19 新增）
-    "Theme/AnimalIslandTheme.swift",
-    "Theme/AnimalIslandThemeModifiers.swift",
-    "Theme/AnimalIslandFont.swift",
     # Theme — Lieflat Mono 主题（2026-12-27 新增）
     "Theme/LieflatTheme.swift",
     "Theme/LieflatIcon.swift",

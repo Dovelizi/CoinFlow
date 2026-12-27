@@ -62,6 +62,22 @@ struct LieflatStatsHubView: View {
                                 proxy.scrollTo(anchor, anchor: .top)
                             }
                         }
+                        if let raw = ProcessInfo.processInfo.environment["COINFLOW_ANALYSIS_DEST"],
+                           let dest = StatsAnalysisDestination(rawValue: raw) {
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                                navPath.append(dest)
+                            }
+                        }
+                        if let gid = ProcessInfo.processInfo.environment["COINFLOW_BILL_GROUP_ID"] {
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                                navPath.append(BillGroupDetailTarget(billGroupId: gid, month: vm.month))
+                            }
+                        }
+                        if let cid = ProcessInfo.processInfo.environment["COINFLOW_CATEGORY_ID"] {
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                                navPath.append(CategoryDetailTarget(categoryId: cid))
+                            }
+                        }
                         #endif
                     }
                 }
@@ -73,10 +89,18 @@ struct LieflatStatsHubView: View {
                 destinationView(dest)
             }
             .navigationDestination(for: CategoryDetailTarget.self) { target in
-                StatsCategoryDetailView(preferredCategoryId: target.categoryId, month: vm.month)
+                if LGAThemeRuntime.isLieflat {
+                    LieflatCategoryReportView(preferredCategoryId: target.categoryId, month: vm.month)
+                } else {
+                    StatsCategoryDetailView(preferredCategoryId: target.categoryId, month: vm.month)
+                }
             }
             .navigationDestination(for: BillGroupDetailTarget.self) { target in
-                StatsBillGroupDetailView(billGroupId: target.billGroupId, month: target.month)
+                if LGAThemeRuntime.isLieflat {
+                    LieflatBillGroupDetailView(billGroupId: target.billGroupId, month: target.month)
+                } else {
+                    StatsBillGroupDetailView(billGroupId: target.billGroupId, month: target.month)
+                }
             }
             .navigationDestination(for: AASplitListDestination.self) { dest in
                 AASplitDetailView(ledgerId: dest.ledgerId)
@@ -226,7 +250,7 @@ struct LieflatStatsHubView: View {
 
     // MARK: - Charts data helpers
 
-    private var expenseSlices: [LieflatChartSlice] {
+    private func expenseSlices(palette: LieflatPalette) -> [LieflatChartSlice] {
         let sorted = vm.expenseCategorySlices.sorted { $0.amount > $1.amount }
         guard !sorted.isEmpty else { return [] }
         var result: [LieflatChartSlice] = []
@@ -248,7 +272,8 @@ struct LieflatStatsHubView: View {
     }
 
     private var donutCard: some View {
-        let slices = expenseSlices
+        let cardPalette = LieflatPalette.forTemplate(.categorical)
+        let slices = expenseSlices(palette: cardPalette)
         let top = slices.first
         let fraction = top.map { s -> Double in
             let total = slices.reduce(0) { $0 + $1.value }
@@ -258,18 +283,18 @@ struct LieflatStatsHubView: View {
         return LieflatChartCard(eyebrow: "TICK DONUT · 分类占比",
                                 title: "钱花在哪些分类",
                                 subtitle: "一个刻度 = 1 格占比 · 明度即数值",
-                                palette: palette) {
+                                palette: cardPalette) {
             VStack(spacing: 14) {
                 HStack {
                     Spacer()
                     LieflatTickRing(slices: slices,
                                     centerValue: "\(pct)%",
                                     centerLabel: "\(top?.name ?? "—") · 占比第一",
-                                    palette: palette,
+                                    palette: cardPalette,
                                     replay: replayAll)
                     Spacer()
                 }
-                LieflatChartLegend(slices: slices, palette: palette)
+                LieflatChartLegend(slices: slices, palette: cardPalette)
             }
         }
     }
@@ -279,6 +304,7 @@ struct LieflatStatsHubView: View {
     }
 
     private var trendCard: some View {
+        let cardPalette = LieflatPalette.forTemplate(.ordinal)
         let values = dailyValues
         let days = values.count
         let avg: Double? = days > 0
@@ -292,14 +318,14 @@ struct LieflatStatsHubView: View {
         return LieflatChartCard(eyebrow: "HAIRLINE TREND · 日支出趋势",
                                 title: "这个月每天的支出",
                                 subtitle: "一条发丝线 = 一天 · 点按折线重播",
-                                palette: palette) {
+                                palette: cardPalette) {
             if points.count > 1 {
                 VStack(spacing: 8) {
                     LieflatTrendLine(points: points,
                                      xLabels: labels,
                                      average: avg,
                                      averageLabel: avg.map { "日均 ¥" + LieflatNumber.integer($0) },
-                                     palette: palette,
+                                     palette: cardPalette,
                                      replay: replayAll)
                     HStack {
                         Text("最高 \(days == 0 ? "—" : "¥" + LieflatNumber.integer(values.max() ?? 0))")
@@ -307,7 +333,7 @@ struct LieflatStatsHubView: View {
                         Text("共 \(days) 天")
                     }
                     .font(LieflatFont.tick(9))
-                    .foregroundStyle(palette.inkTertiary)
+                    .foregroundStyle(cardPalette.inkTertiary)
                 }
             } else {
                 chartEmpty("本月还没有日支出曲线")
@@ -316,6 +342,7 @@ struct LieflatStatsHubView: View {
     }
 
     private var rungCard: some View {
+        let cardPalette = LieflatPalette.forTemplate(.categorical)
         let sorted = vm.expenseCategorySlices.sorted { $0.amount > $1.amount }
         let items = Array(sorted.prefix(4)).map { slice in
             LieflatRungItem(id: slice.id,
@@ -325,12 +352,12 @@ struct LieflatStatsHubView: View {
         return LieflatChartCard(eyebrow: "RUNG BARS · 分类支出",
                                 title: "按分类砌起来",
                                 subtitle: "一格代表固定金额 · 自下而上砌砖",
-                                palette: palette) {
+                                palette: cardPalette) {
             if items.isEmpty {
                 chartEmpty("暂无分类支出")
             } else {
                 LieflatRungBars(items: items,
-                                palette: palette,
+                                palette: cardPalette,
                                 replay: replayAll)
                     .frame(maxWidth: .infinity)
             }
@@ -373,6 +400,7 @@ struct LieflatStatsHubView: View {
     }
 
     private var gaugeCard: some View {
+        let cardPalette = LieflatPalette.forTemplate(.accent)
         let used = NSDecimalNumber(decimal: vm.monthlyExpense).doubleValue
         let budget = NSDecimalNumber(decimal: totalBudget).doubleValue
         let fraction = budget > 0 ? used / budget : 0
@@ -385,13 +413,13 @@ struct LieflatStatsHubView: View {
                                 subtitle: customTotalForCurrentMonth != nil
                                     ? "已使用自定义总预算 · 刻度逐格点亮"
                                     : "启发式预算：上月同分类 × 1.1，向上取整到 100",
-                                palette: palette) {
+                                palette: cardPalette) {
             VStack(spacing: 6) {
                 LieflatGaugeArc(fraction: fraction,
                                 valueText: "\(pct)",
                                 label: "预算已用",
                                 detail: detail,
-                                palette: palette,
+                                palette: cardPalette,
                                 replay: replayAll)
             }
             .frame(maxWidth: .infinity)
@@ -421,26 +449,28 @@ struct LieflatStatsHubView: View {
     }
 
     private var heatCard: some View {
+        let cardPalette = LieflatPalette.forTemplate(.ordinal)
         let weekdayLabels = ["一", "二", "三", "四", "五", "六", "日"]
         return LieflatChartCard(eyebrow: "CALENDAR HEAT · 每日支出",
                                 title: "\(vm.month.month) 月热度",
                                 subtitle: "一格 = 一天 · 越黑支出越高",
-                                palette: palette) {
+                                palette: cardPalette) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 0) {
                     ForEach(weekdayLabels, id: \.self) { label in
                         Text(label)
                             .font(LieflatFont.tick(9))
-                            .foregroundStyle(palette.inkTertiary)
+                            .foregroundStyle(cardPalette.inkTertiary)
                             .frame(maxWidth: .infinity)
                     }
                 }
-                LieflatHeatGrid(cells: heatCells, palette: palette, replay: replayAll)
+                LieflatHeatGrid(cells: heatCells, palette: cardPalette, replay: replayAll)
             }
         }
     }
 
     private var rankCard: some View {
+        let cardPalette = LieflatPalette.forTemplate(.ordinal)
         let items = vm.expenseCategorySlices.sorted { $0.amount > $1.amount }.prefix(5).map { slice in
             LieflatRankItem(id: slice.id,
                             name: slice.name,
@@ -449,11 +479,11 @@ struct LieflatStatsHubView: View {
         return LieflatChartCard(eyebrow: "RANK TICKS · 分类排行",
                                 title: "开销最大的几个分类",
                                 subtitle: "一行一类 · 刻度从左往右读",
-                                palette: palette) {
+                                palette: cardPalette) {
             if items.isEmpty {
                 chartEmpty("暂无分类排行")
             } else {
-                LieflatRankTicks(items: Array(items), palette: palette, replay: replayAll)
+                LieflatRankTicks(items: Array(items), palette: cardPalette, replay: replayAll)
             }
         }
     }
@@ -525,17 +555,17 @@ struct LieflatStatsHubView: View {
     @ViewBuilder
     private func destinationView(_ dest: StatsAnalysisDestination) -> some View {
         switch dest {
-        case .trend:     StatsTrendView(month: vm.month)
+        case .trend:     LieflatTrendReportView(month: vm.month)
         case .sankey:    StatsSankeyView(month: vm.month)
         case .wordcloud: StatsWordCloudView(month: vm.month)
-        case .budget:    StatsBudgetView(month: vm.month)
-        case .main:      StatsMainView(month: vm.month)
+        case .budget:    LieflatBudgetReportView(month: vm.month)
+        case .main:      LieflatMonthOverviewView(month: vm.month)
         case .aa:        StatsAABalanceView(month: vm.month)
-        case .category:  StatsCategoryDetailView(month: vm.month)
-        case .year:      StatsYearView(month: vm.month)
-        case .hourly:    StatsHourlyView(month: vm.month)
+        case .category:  LieflatCategoryReportView(month: vm.month)
+        case .year:      LieflatYearReportView(month: vm.month)
+        case .hourly:    LieflatHourlyReportView(month: vm.month)
         case .summary:   BillsSummaryListView(showsTestSection: false)
-        case .billGroup: StatsBillGroupView(month: vm.month)
+        case .billGroup: LieflatBillGroupView(month: vm.month)
         }
     }
 }

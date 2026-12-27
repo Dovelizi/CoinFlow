@@ -26,18 +26,16 @@
 
 import SwiftUI
 
-// MARK: - 应用主题四态枚举
+// MARK: - 应用主题三态枚举
 
 /// 应用全局主题枚举
 ///
 /// - notion: 现有 Notion 风格（实色扁平，浅色为主）
 /// - liquidGlass: iOS 26 真·液态玻璃（跟随系统亮暗，使用 .glassEffect API）
-/// - animalIsland: 动森风格（暖色大地 + 圆润组件）
 /// - lieflat: Lieflat Mono 主题（纸灰 / 炭黑 / 四套色彩体系）
 enum AppTheme: String, CaseIterable {
     case notion
     case liquidGlass
-    case animalIsland
     case lieflat
 }
 
@@ -89,7 +87,7 @@ final class LGAThemeStore: ObservableObject {
            let parsed = LieflatColorSystem(rawValue: raw) {
             self.lieflatSystem = parsed
         } else {
-            self.lieflatSystem = .mono
+            self.lieflatSystem = .auto
         }
     }
 
@@ -145,9 +143,6 @@ enum LGAThemeRuntime {
 
     /// 是否为 Liquid Glass 真玻璃主题
     static var isLiquidGlass: Bool { LGAThemeStore.shared.kind == .liquidGlass }
-
-    /// 是否为 Animal Island 动森主题
-    static var isAnimalIsland: Bool { LGAThemeStore.shared.kind == .animalIsland }
 
     /// 是否为 Lieflat Mono 主题
     static var isLieflat: Bool { LGAThemeStore.shared.kind == .lieflat }
@@ -360,8 +355,6 @@ private struct CardSurfaceModifier: ViewModifier {
                     RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                         .stroke(notionStroke ?? .clear, lineWidth: notionStroke == nil ? 0 : 0.5)
                 )
-        case .animalIsland:
-            content._aiCard(cornerRadius: cornerRadius, fill: notionFill)
         case .lieflat:
             content._lieflatCard(cornerRadius: 22)
         }
@@ -386,8 +379,6 @@ private struct AppTabPillBackgroundModifier: ViewModifier {
                                              lineWidth: 0.5)
                         )
                 )
-        case .animalIsland:
-            content._aiPill()
         case .lieflat:
             content
                 .background(
@@ -433,8 +424,6 @@ extension View {
             self._lgRealChip(cornerRadius: radius, tint: tint)
         case .notion:
             self
-        case .animalIsland:
-            self._aiChip(radius: radius)
         case .lieflat:
             self
         }
@@ -452,8 +441,6 @@ extension Color {
         switch LGAThemeStore.shared.kind {
         case .notion:                    return Color.canvasBG
         case .liquidGlass:               return Color.clear
-        // AI: 完全透明，让底层渐变无缝贯通，navBar 文字直接浮在渐变上
-        case .animalIsland:              return Color.clear
         case .lieflat:                   return LieflatPalette.current.bg
         }
     }
@@ -468,7 +455,6 @@ extension Color {
         switch LGAThemeStore.shared.kind {
         case .notion:       return Color.canvasBG
         case .liquidGlass:  return Color.clear
-        case .animalIsland: return AnimalIslandTheme.bgContent
         case .lieflat:      return LieflatPalette.current.bg
         }
     }
@@ -509,8 +495,6 @@ private struct ThemedSheetSurfaceModifier: ViewModifier {
                 }
             case .notion:
                 Color.canvasBG.ignoresSafeArea()
-            case .animalIsland:
-                AnimalIslandTheme.bgContent.ignoresSafeArea()
             case .lieflat:
                 LieflatPalette.current.bg.ignoresSafeArea()
             }
@@ -570,8 +554,6 @@ private struct ThemedPageBackground: ViewModifier {
                 LiquidGlassBackground(kind: kind)
             case .notion:
                 Color.canvasBG.ignoresSafeArea()
-            case .animalIsland:
-                AnimalIslandBackground(kind: kind)
             case .lieflat:
                 LieflatPalette.current.bg.ignoresSafeArea()
             }
@@ -600,8 +582,6 @@ struct ThemedBackgroundLayer: View {
             LiquidGlassBackground(kind: kind)
         case .notion:
             Color.canvasBG.ignoresSafeArea()
-        case .animalIsland:
-            AnimalIslandBackground(kind: kind)
         case .lieflat:
             LieflatPalette.current.bg.ignoresSafeArea()
         }

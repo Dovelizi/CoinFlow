@@ -211,15 +211,9 @@ struct AppearanceSettingsView: View {
                     iconSystemName: "sparkles"
                 )
                 themeCard(
-                    kind: .animalIsland,
-                    title: "Animal Island",
-                    subtitle: "动森风格·温暖大地色·游戏按键手感",
-                    iconSystemName: "leaf.fill"
-                )
-                themeCard(
                     kind: .lieflat,
                     title: "Lieflat Mono",
-                    subtitle: "纸灰炭黑·发丝线·四套色彩体系",
+                    subtitle: "纸灰炭黑·发丝线·五套色彩体系",
                     iconSystemName: "chart.bar.xaxis"
                 )
             }
@@ -232,7 +226,6 @@ struct AppearanceSettingsView: View {
                            subtitle: String,
                            iconSystemName: String) -> some View {
         let isSelected = themeStore.kind == kind
-        let isAnimalTheme = themeStore.kind == .animalIsland
         let isLieflatTheme = themeStore.kind == .lieflat
         let palette = LieflatPalette.current
         let radius: CGFloat = isLieflatTheme ? 20 : 14
@@ -263,12 +256,10 @@ struct AppearanceSettingsView: View {
                         .font(isLieflatTheme
                               ? LieflatFont.headline(16)
                               : .custom("PingFangSC-Semibold", size: 16))
-                        .foregroundStyle(isAnimalTheme ? Color.aiTextPrimary : Color.inkPrimary)
+                        .foregroundStyle(Color.inkPrimary)
                     Text(subtitle)
                         .font(NotionFont.small())
-                        .foregroundStyle(
-                            isAnimalTheme ? Color.aiTextSecondary : Color.inkSecondary
-                        )
+                        .foregroundStyle(Color.inkSecondary)
                         .lineLimit(2)
                 }
 
@@ -281,7 +272,7 @@ struct AppearanceSettingsView: View {
                     } else {
                         Image(systemName: "checkmark.circle.fill")
                             .font(.system(size: 22, weight: .semibold))
-                            .foregroundStyle(isAnimalTheme ? AnimalIslandTheme.focusYellow : LGATheme.accentSelection)
+                            .foregroundStyle(LGATheme.accentSelection)
                     }
                 } else {
                     Image(systemName: "circle")
@@ -295,18 +286,16 @@ struct AppearanceSettingsView: View {
                 RoundedRectangle(cornerRadius: radius, style: .continuous)
                     .fill(isLieflatTheme
                           ? palette.card
-                          : (isAnimalTheme
-                             ? AnimalIslandTheme.bgContent
-                             : (isSelected
-                                ? LGATheme.accentSelection.opacity(0.08)
-                                : Color.surfaceOverlay)))
+                          : (isSelected
+                             ? LGATheme.accentSelection.opacity(0.08)
+                             : Color.surfaceOverlay))
             )
             .overlay(
                 RoundedRectangle(cornerRadius: radius, style: .continuous)
                     .strokeBorder(
                         isLieflatTheme
                             ? (isSelected ? palette.ink : palette.hairline)
-                            : (isSelected ? (isAnimalTheme ? AnimalIslandTheme.focusYellow : LGATheme.accentSelection) : Color.border),
+                            : (isSelected ? LGATheme.accentSelection : Color.border),
                         lineWidth: isLieflatTheme ? (isSelected ? 1.5 : 1) : (isSelected ? 1.0 : NotionTheme.borderWidth)
                     )
             )
@@ -322,7 +311,6 @@ struct AppearanceSettingsView: View {
         case .notion:       return Color.accentBlue.opacity(0.12)
         case .liquidGlass:
             return Color(red: 0.36, green: 0.42, blue: 0.95).opacity(0.85)
-        case .animalIsland: return AnimalIslandTheme.primaryColor.opacity(0.2)
         case .lieflat:      return LieflatPalette.current.chipFill
         }
     }
@@ -332,7 +320,6 @@ struct AppearanceSettingsView: View {
         switch kind {
         case .notion:       return Color.accentBlue
         case .liquidGlass:  return Color.white
-        case .animalIsland: return AnimalIslandTheme.primaryColor
         case .lieflat:      return LieflatPalette.current.glyph
         }
     }
@@ -348,7 +335,7 @@ struct AppearanceSettingsView: View {
                     .tracking(1.2)
                     .foregroundStyle(palette.inkSecondary)
                 Spacer()
-                Text("LIEFLAT · MONO / PORCELAIN / PALM / WIRE")
+                Text("LIEFLAT · AUTO / MONO / PORCELAIN / PALM / WIRE")
                     .font(LieflatFont.tick(9))
                     .tracking(0.5)
                     .foregroundStyle(palette.inkTertiary)
