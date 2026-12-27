@@ -50,18 +50,28 @@ struct RecordsListView: View {
     /// nil 表示无 pending；非 nil 时 NavigationStack push 详情页。
     @State private var pendingAAJumpDestination: AASplitListDestination?
     @FocusState private var searchFocused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ObservedObject private var lieflatStore = LGAThemeStore.shared
+    @State private var lieflatShown = false
+
+    private var isLieflat: Bool { LGAThemeRuntime.isLieflat }
+    private var palette: LieflatPalette { LieflatPalette.current }
 
     var body: some View {
         NavigationStack {
             ZStack {
                 ThemedBackgroundLayer(kind: .records)
-                VStack(spacing: 0) {
-                    navBar
-                    if showSearchBar {
-                        searchBarInline
-                            .transition(Motion.dropDown)
+                if isLieflat {
+                    lieflatLayout
+                } else {
+                    VStack(spacing: 0) {
+                        navBar
+                        if showSearchBar {
+                            searchBarInline
+                                .transition(Motion.dropDown)
+                        }
+                        content
                     }
-                    content
                 }
             }
             // 真机性能修复：删除底层全屏 .blur(8)（与 sheet 的 .ultraThinMaterial 双重模糊导致掉帧）
@@ -131,6 +141,11 @@ struct RecordsListView: View {
             .onAppear {
                 consumePendingAction()
                 loadLayoutFromSettings()
+                if isLieflat { lieflatShown = true }
+            }
+            .onChange(of: lieflatStore.lieflatSystem) { _ in
+                lieflatShown = false
+                DispatchQueue.main.async { lieflatShown = true }
             }
             .onChange(of: coordinator.pendingAction) { _ in
                 consumePendingAction()
@@ -452,6 +467,366 @@ struct RecordsListView: View {
         }
         .cardSurface(cornerRadius: 14)
         .padding(.horizontal, NotionTheme.space5)
+    }
+
+    // MARK: - Lieflat Mono · 账单
+
+    private var lieflatLayout: some View {
+        VStack(spacing: 0) {
+            lieflatHeader
+            if showSearchBar {
+                lieflatSearchBar
+                    .transition(Motion.dropDown)
+            }
+            if let err = vm.loadError {
+                lieflatErrorView(err)
+            } else if vm.groups.isEmpty {
+                lieflatEmptyView
+            } else {
+                lieflatList
+            }
+        }
+    }
+
+    private var lieflatHeader: some View {
+        let p = palette
+        let monthCode = vm.selectedYearMonth.map { String(format: "%04d.%02d", $0.year, $0.month) } ?? "ALL"
+        return VStack(alignment: .leading, spacing: 8) {
+            Text("LEDGER · \(monthCode)")
+                .font(LieflatFont.eyebrow(9.5))
+                .tracking(1.4)
+                .foregroundStyle(p.inkTertiary)
+            HStack(alignment: .center, spacing: 10) {
+                Text("账单")
+                    .font(LieflatFont.display(30))
+                    .foregroundStyle(p.ink)
+                Button {
+                    Haptics.tap()
+                    showSearchBar = false
+                    showMonthPicker = true
+                } label: {
+                    HStack(spacing: 5) {
+                        Text(navTitleText)
+                            .font(LieflatFont.micro(11))
+                        Text("▾")
+                            .font(LieflatFont.tick(8))
+                    }
+                    .foregroundStyle(p.ink)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .overlay(Capsule().stroke(p.hairline, lineWidth: 1))
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("切换月份，当前 \(navTitleText)")
+                Spacer()
+                Menu {
+                    Button { showNewRecord = true } label: { Label("手动新建", systemImage: "plus") }
+                    Button { showVoice = true } label: { Label("语音记账", systemImage: "mic.fill") }
+                    Button { showCapturePicker = true } label: { Label("识别截图", systemImage: "doc.text.viewfinder") }
+                    Divider()
+                    Button { showCategoryManager = true } label: { Label("分类管理", systemImage: "folder") }
+                    Button { showSettings = true } label: { Label("设置", systemImage: "gearshape") }
+                } label: {
+                    LieflatIcon(name: .add, size: 20, color: p.ink, hairColor: p.inkSecondary)
+                        .frame(width: 32, height: 32)
+                        .contentShape(Rectangle())
+                } primaryAction: {
+                    showNewRecord = true
+                }
+                .menuOrder(.fixed)
+                .accessibilityLabel("新建（长按显示更多）")
+                Button {
+                    Haptics.tap()
+                    withAnimation(LieflatMotion.quarticOut) {
+                        showSearchBar.toggle()
+                        if showSearchBar {
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { searchFocused = true }
+                        } else {
+                            searchFocused = false
+                            vm.searchQuery = ""
+                        }
+                    }
+                } label: {
+                    if showSearchBar {
+                        Text("取消").font(LieflatFont.micro(11)).foregroundStyle(p.ink)
+                            .frame(height: 32)
+                    } else {
+                        LieflatIcon(name: .search, size: 20, color: p.ink, hairColor: p.inkTertiary)
+                            .frame(width: 32, height: 32)
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(showSearchBar ? "关闭搜索" : "搜索流水")
+            }
+        }
+        .padding(.horizontal, 18)
+        .padding(.top, 10)
+        .padding(.bottom, 10)
+    }
+
+    private var lieflatSearchBar: some View {
+        let p = palette
+        return HStack(spacing: 8) {
+            LieflatIcon(name: .search, size: 16, color: p.inkTertiary, hairColor: p.inkFaint)
+            TextField("搜索备注、金额、分类…", text: $vm.searchQuery)
+                .font(LieflatFont.bodyRegular(14))
+                .foregroundStyle(p.ink)
+                .focused($searchFocused)
+                .submitLabel(.done)
+                .onSubmit { searchFocused = false }
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+            if !vm.searchQuery.isEmpty {
+                Button {
+                    Haptics.tap()
+                    vm.searchQuery = ""
+                } label: {
+                    Text("清除")
+                        .font(LieflatFont.micro(10))
+                        .foregroundStyle(p.inkSecondary)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 9)
+        .background(p.bg)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(p.hairline).frame(height: 1)
+        }
+    }
+
+    private var lieflatList: some View {
+        let p = palette
+        return ScrollView {
+            LazyVStack(spacing: 18) {
+                Color.clear.frame(height: 0).tabBarScrollAnchor()
+                lieflatSummaryStrip
+                ForEach(Array(vm.groups.enumerated()), id: \.element.id) { idx, group in
+                    lieflatSection(group, index: idx)
+                }
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 2)
+            .padding(.bottom, 104)
+            .opacity(lieflatShown ? 1 : 0)
+            .offset(y: lieflatShown ? 0 : 8)
+            .animation(LieflatMotion.reveal(reduceMotion, duration: 0.35), value: lieflatShown)
+        }
+        .scrollIndicators(.hidden)
+        .trackScrollForTabBar(tabBarVisibility)
+    }
+
+    private var lieflatSummaryStrip: some View {
+        let p = palette
+        let net = vm.balance
+        let netText = (net > 0 ? "+" : net < 0 ? "−" : "") + "¥" + AmountFormatter.display(net < 0 ? -net : net)
+        return HStack(spacing: 0) {
+            lieflatTile("支出", "−¥" + AmountFormatter.display(vm.totalExpense))
+            Rectangle().fill(p.hairline).frame(width: 1, height: 30)
+            lieflatTile("收入", "+¥" + AmountFormatter.display(vm.totalIncome))
+            Rectangle().fill(p.hairline).frame(width: 1, height: 30)
+            lieflatTile("结余", netText)
+        }
+        .padding(.vertical, 12)
+        .overlay(alignment: .top) { Rectangle().fill(p.hairline).frame(height: 1) }
+        .overlay(alignment: .bottom) { Rectangle().fill(p.hairline).frame(height: 1) }
+    }
+
+    private func lieflatTile(_ label: String, _ value: String) -> some View {
+        let p = palette
+        return VStack(alignment: .leading, spacing: 4) {
+            Text(label)
+                .font(LieflatFont.eyebrow(9))
+                .foregroundStyle(p.inkTertiary)
+            Text(value)
+                .font(LieflatFont.number(16))
+                .foregroundStyle(p.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.leading, 4)
+    }
+
+    private func lieflatSection(_ group: DayGroup, index: Int) -> some View {
+        let p = palette
+        let net = vm.dayNet(for: group)
+        let netText = (net > 0 ? "+" : net < 0 ? "−" : "") + "¥" + AmountFormatter.display(net < 0 ? -net : net)
+        let delay = LieflatMotion.staggerDelay(index, step: 0.05, max: 8)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(group.headerText)
+                    .font(LieflatFont.headline(13.5))
+                    .foregroundStyle(p.ink)
+                Spacer()
+                Text(netText)
+                    .font(LieflatFont.number(11, weight: .medium))
+                    .foregroundStyle(p.inkSecondary)
+            }
+            .padding(.horizontal, 4)
+            VStack(spacing: 0) {
+                ForEach(Array(group.records.enumerated()), id: \.element.id) { idx, record in
+                    lieflatRow(record)
+                    if idx < group.records.count - 1 {
+                        Rectangle().fill(p.hairline).frame(height: 1).padding(.leading, 40)
+                    }
+                }
+            }
+            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(p.card))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(p.hairline, lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+        .opacity(lieflatShown ? 1 : 0)
+        .offset(y: lieflatShown ? 0 : 10)
+        .animation(LieflatMotion.reveal(reduceMotion, delay: delay, duration: 0.4), value: lieflatShown)
+    }
+
+    private func lieflatRow(_ record: Record) -> some View {
+        let p = palette
+        let category = vm.category(for: record)
+        let kind = category?.kind ?? .expense
+        let badge = vm.aaInfo(for: record)
+        return Button {
+            lieflatHandleTap(record)
+        } label: {
+            HStack(spacing: 12) {
+                LieflatIcon(
+                    name: .category(systemName: category?.icon ?? ""),
+                    size: 20,
+                    color: p.glyph,
+                    hairColor: p.faint
+                )
+                .frame(width: 28, height: 28)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(category?.name ?? "—")
+                            .font(LieflatFont.headline(14))
+                            .foregroundStyle(p.ink)
+                        if let badge {
+                            Text(lieflatBadgeText(badge))
+                                .font(LieflatFont.eyebrow(8))
+                                .foregroundStyle(p.inkTertiary)
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 2)
+                                .overlay(Capsule().stroke(p.hairline, lineWidth: 1))
+                        }
+                    }
+                    Text(lieflatDetailText(record))
+                        .font(LieflatFont.small(10.5))
+                        .foregroundStyle(p.inkTertiary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                Text((kind == .income ? "+" : "−") + "¥" + AmountFormatter.display(record.amount))
+                    .font(LieflatFont.number(15))
+                    .foregroundStyle(p.ink)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            if (record.aaSettlementId ?? "").isEmpty {
+                Button(role: .destructive) {
+                    pendingDeleteRecord = record
+                } label: {
+                    Label("删除", systemImage: "trash")
+                }
+            }
+        }
+        .swipeActions(edge: .leading, allowsFullSwipe: false) {
+            Button {
+            } label: {
+                Label("AA", systemImage: "person.2")
+            }
+            .tint(Color.accentBlue)
+        }
+    }
+
+    private func lieflatHandleTap(_ record: Record) {
+        Haptics.tap()
+        if let badge = vm.aaInfo(for: record) {
+            switch badge {
+            case .settlingPlaceholder(let ledgerId, _):
+                pendingAAJumpDestination = AASplitListDestination(ledgerId: ledgerId)
+            case .settledPlaceholder:
+                detailRecord = record
+            }
+        } else {
+            detailRecord = record
+        }
+    }
+
+    private func lieflatBadgeText(_ badge: RecordAABadge) -> String {
+        switch badge {
+        case .settlingPlaceholder: return "AA 结算中"
+        case .settledPlaceholder: return "AA 已结算"
+        }
+    }
+
+    private func lieflatDetailText(_ record: Record) -> String {
+        let f = DateFormatter()
+        f.dateFormat = "HH:mm"
+        let time = f.string(from: record.occurredAt)
+        let source: String
+        switch record.source {
+        case .manual: source = "手动"
+        case .ocrVision, .ocrAPI, .ocrLLM: source = "截图"
+        case .voiceLocal, .voiceCloud: source = "语音"
+        }
+        let note = (record.note ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return note.isEmpty ? "\(time) · \(source)" : "\(time) · \(source) · \(note)"
+    }
+
+    private var lieflatEmptyView: some View {
+        let p = palette
+        return VStack(spacing: 10) {
+            Spacer()
+            LieflatIcon(name: .records, size: 38, color: p.inkTertiary, hairColor: p.inkFaint)
+            Text("还没有任何记录")
+                .font(LieflatFont.headline(15))
+                .foregroundStyle(p.ink)
+            Text("点击右上角 + 记一笔，或使用首页截图 / 语音记账")
+                .font(LieflatFont.small(12))
+                .foregroundStyle(p.inkTertiary)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 40)
+            Spacer()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func lieflatErrorView(_ msg: String) -> some View {
+        let p = palette
+        return VStack(spacing: 10) {
+            Spacer()
+            LieflatIcon(name: .other, size: 28, color: p.inkTertiary, hairColor: p.inkFaint)
+            Text("加载失败")
+                .font(LieflatFont.headline(15))
+                .foregroundStyle(p.ink)
+            Text(msg)
+                .font(LieflatFont.small(11))
+                .foregroundStyle(p.inkTertiary)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 36)
+            Button {
+                vm.reload()
+            } label: {
+                Text("重试")
+                    .font(LieflatFont.micro(11))
+                    .foregroundStyle(p.ink)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 7)
+                    .overlay(Capsule().stroke(p.ink, lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            Spacer()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func errorView(_ msg: String) -> some View {

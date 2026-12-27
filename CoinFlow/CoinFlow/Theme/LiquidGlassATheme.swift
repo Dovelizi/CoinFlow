@@ -26,16 +26,19 @@
 
 import SwiftUI
 
-// MARK: - 应用主题三态枚举
+// MARK: - 应用主题四态枚举
 
 /// 应用全局主题枚举
 ///
 /// - notion: 现有 Notion 风格（实色扁平，浅色为主）
 /// - liquidGlass: iOS 26 真·液态玻璃（跟随系统亮暗，使用 .glassEffect API）
+/// - animalIsland: 动森风格（暖色大地 + 圆润组件）
+/// - lieflat: Lieflat Mono 主题（纸灰 / 炭黑 / 四套色彩体系）
 enum AppTheme: String, CaseIterable {
     case notion
     case liquidGlass
     case animalIsland
+    case lieflat
 }
 
 // MARK: - 全局开关（持久化到 UserDefaults）
@@ -58,6 +61,15 @@ final class LGAThemeStore: ObservableObject {
         }
     }
 
+    /// Lieflat Mono 主题下的色彩体系（灰黑 / 青瓷蓝 / 椰林绿 / 编辑部红）
+    @Published var lieflatSystem: LieflatColorSystem {
+        didSet {
+            UserDefaults.standard.set(lieflatSystem.rawValue, forKey: Self.lieflatSystemKey)
+        }
+    }
+
+    private static let lieflatSystemKey = "theme.lieflat.color_system"
+
     private init() {
         let defaults = UserDefaults.standard
         if let raw = defaults.string(forKey: Self.storageKey),
@@ -72,6 +84,12 @@ final class LGAThemeStore: ObservableObject {
             self.kind = .liquidGlass
         } else {
             self.kind = .notion
+        }
+        if let raw = defaults.string(forKey: Self.lieflatSystemKey),
+           let parsed = LieflatColorSystem(rawValue: raw) {
+            self.lieflatSystem = parsed
+        } else {
+            self.lieflatSystem = .mono
         }
     }
 
@@ -90,7 +108,7 @@ final class LGAThemeStore: ObservableObject {
         setKind(target, animated: animated)
     }
 
-    /// 新 API：直接切换三态主题
+    /// 新 API：直接切换主题
     @MainActor
     func setKind(_ newValue: AppTheme, animated: Bool = true) {
         guard kind != newValue else { return }
@@ -100,6 +118,19 @@ final class LGAThemeStore: ObservableObject {
             }
         } else {
             kind = newValue
+        }
+    }
+
+    /// 切换 Lieflat Mono 的色彩体系（不触发主题切换）
+    @MainActor
+    func setLieflatSystem(_ newValue: LieflatColorSystem, animated: Bool = true) {
+        guard lieflatSystem != newValue else { return }
+        if animated {
+            withAnimation(LieflatMotion.quarticOut) {
+                lieflatSystem = newValue
+            }
+        } else {
+            lieflatSystem = newValue
         }
     }
 }
@@ -117,6 +148,9 @@ enum LGAThemeRuntime {
 
     /// 是否为 Animal Island 动森主题
     static var isAnimalIsland: Bool { LGAThemeStore.shared.kind == .animalIsland }
+
+    /// 是否为 Lieflat Mono 主题
+    static var isLieflat: Bool { LGAThemeStore.shared.kind == .lieflat }
 }
 
 // MARK: - 主题常量（v4 实色深炭灰）
@@ -263,13 +297,26 @@ private struct GlassACardModifier: ViewModifier {
 // MARK: - 浮岛胶囊（TabBar）— v4 实色深灰 + 极轻阴影衬托悬浮感
 
 private struct GlassAPillModifier: ViewModifier {
+    @ObservedObject private var store = LGAThemeStore.shared
     func body(content: Content) -> some View {
-        content
-            .background(
-                Capsule(style: .continuous)
-                    .fill(LGATheme.cardFill)
-            )
-            .shadow(color: .black.opacity(0.45), radius: 16, y: 6)
+        if store.kind == .lieflat {
+            content
+                .background(
+                    Capsule(style: .continuous)
+                        .fill(LieflatPalette.current.bg)
+                )
+                .overlay(
+                    Capsule(style: .continuous)
+                        .strokeBorder(LieflatPalette.current.hairline, lineWidth: 1)
+                )
+        } else {
+            content
+                .background(
+                    Capsule(style: .continuous)
+                        .fill(LGATheme.cardFill)
+                )
+                .shadow(color: .black.opacity(0.45), radius: 16, y: 6)
+        }
     }
 }
 
@@ -315,6 +362,8 @@ private struct CardSurfaceModifier: ViewModifier {
                 )
         case .animalIsland:
             content._aiCard(cornerRadius: cornerRadius, fill: notionFill)
+        case .lieflat:
+            content._lieflatCard(cornerRadius: 22)
         }
     }
 }
@@ -339,6 +388,16 @@ private struct AppTabPillBackgroundModifier: ViewModifier {
                 )
         case .animalIsland:
             content._aiPill()
+        case .lieflat:
+            content
+                .background(
+                    Capsule(style: .continuous)
+                        .fill(LieflatPalette.current.bg)
+                )
+                .overlay(
+                    Capsule(style: .continuous)
+                        .strokeBorder(LieflatPalette.current.hairline, lineWidth: 1)
+                )
         }
     }
 }
@@ -376,6 +435,8 @@ extension View {
             self
         case .animalIsland:
             self._aiChip(radius: radius)
+        case .lieflat:
+            self
         }
     }
 }
@@ -393,6 +454,7 @@ extension Color {
         case .liquidGlass:               return Color.clear
         // AI: 完全透明，让底层渐变无缝贯通，navBar 文字直接浮在渐变上
         case .animalIsland:              return Color.clear
+        case .lieflat:                   return LieflatPalette.current.bg
         }
     }
 
@@ -407,6 +469,7 @@ extension Color {
         case .notion:       return Color.canvasBG
         case .liquidGlass:  return Color.clear
         case .animalIsland: return AnimalIslandTheme.bgContent
+        case .lieflat:      return LieflatPalette.current.bg
         }
     }
 }
@@ -448,6 +511,8 @@ private struct ThemedSheetSurfaceModifier: ViewModifier {
                 Color.canvasBG.ignoresSafeArea()
             case .animalIsland:
                 AnimalIslandTheme.bgContent.ignoresSafeArea()
+            case .lieflat:
+                LieflatPalette.current.bg.ignoresSafeArea()
             }
             content
         }
@@ -507,6 +572,8 @@ private struct ThemedPageBackground: ViewModifier {
                 Color.canvasBG.ignoresSafeArea()
             case .animalIsland:
                 AnimalIslandBackground(kind: kind)
+            case .lieflat:
+                LieflatPalette.current.bg.ignoresSafeArea()
             }
             content
         }
@@ -535,6 +602,8 @@ struct ThemedBackgroundLayer: View {
             Color.canvasBG.ignoresSafeArea()
         case .animalIsland:
             AnimalIslandBackground(kind: kind)
+        case .lieflat:
+            LieflatPalette.current.bg.ignoresSafeArea()
         }
     }
 }

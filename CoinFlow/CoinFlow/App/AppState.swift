@@ -152,6 +152,16 @@ final class AppState: ObservableObject {
             seed = .failed(error.localizedDescription)
         }
 
+        #if DEBUG
+        // 截图/自动化验收钩子：环境变量 COINFLOW_SEED_DEMO=1 时向空库播种演示流水
+        if ProcessInfo.processInfo.environment["COINFLOW_SEED_DEMO"] == "1",
+           let existing = try? SQLiteRecordRepository.shared.list(.init(includesDeleted: false, limit: 1)),
+           existing.isEmpty {
+            try? DebugSampleData.seed()
+            refreshDataSnapshot()
+        }
+        #endif
+
         // 2.1 M12 一次性迁移：清理 M11 方案 B 的 AA 双向回写残留（aaSettlementId 非空且
         //     sourceKind != .aaSettlement 的旧记录）。幂等：完成后写 flag，下次启动跳过。
         AAMigrationsM12.cleanupLegacyWritebacksIfNeeded()
@@ -218,6 +228,14 @@ final class AppState: ObservableObject {
             hasCompletedOnboarding = dbCompleted
             UserDefaults.standard.set(dbCompleted, forKey: "onboarding.completed_mirror")
         }
+
+        #if DEBUG
+        // 截图/自动化验收钩子：环境变量 COINFLOW_SKIP_ONBOARDING=1 时自动完成引导
+        if ProcessInfo.processInfo.environment["COINFLOW_SKIP_ONBOARDING"] == "1",
+           !hasCompletedOnboarding {
+            completeOnboarding()
+        }
+        #endif
 
         // 7. 自动同步开关 reconcile
         // 启动时使用的是 UserDefaults 镜像值；DB 就绪后再从 user_settings 读一次权威值，
@@ -475,3 +493,125 @@ final class AppState: ObservableObject {
         }
     }
 }
+
+
+#if DEBUG
+/// 仅 DEBUG：为模拟器截图/验收播种一组确定性的演示流水。
+enum DebugSampleData {
+    private struct Seed {
+        let day: Int
+        let hour: Int
+        let minute: Int
+        let category: String
+        let amount: String
+        let note: String
+        let source: RecordSource
+    }
+
+    static func seed() throws {
+        let cal = Calendar.current
+        let now = Date()
+        guard let monthStart = cal.dateInterval(of: .month, for: now)?.start,
+              let prevMonthStart = cal.dateInterval(of: .month, for: cal.date(byAdding: .month, value: -1, to: now) ?? now)?.start else { return }
+        let repo = SQLiteRecordRepository.shared
+        let tz = TimeZone.current.identifier
+
+        let todayStart = cal.startOfDay(for: now)
+
+        func make(_ base: Date, _ dayOffset: Int, _ hour: Int, _ minute: Int, _ cat: String, _ amount: String, _ note: String, _ source: RecordSource,
+                  clampToMonthStart: Bool = false) -> Record {
+            var day = cal.date(byAdding: .day, value: dayOffset, to: base) ?? base
+            if clampToMonthStart, day < monthStart { day = monthStart }
+            let date = cal.date(bySettingHour: hour, minute: minute, second: 0, of: day) ?? day
+            let ts = Date()
+            return Record(
+                id: UUID().uuidString,
+                ledgerId: DefaultSeeder.defaultLedgerId,
+                categoryId: cat,
+                amount: Decimal(string: amount) ?? 0,
+                currency: "CNY",
+                occurredAt: date,
+                timezone: tz,
+                note: note,
+                payerUserId: nil,
+                participants: nil,
+                source: source,
+                ocrConfidence: nil,
+                voiceSessionId: nil,
+                missingFields: nil,
+                merchantChannel: nil,
+                syncStatus: .synced,
+                remoteId: nil,
+                lastSyncError: nil,
+                syncAttempts: 0,
+                attachmentLocalPath: nil,
+                attachmentRemoteToken: nil,
+                aaSettlementId: nil,
+                sourceKind: .normal,
+                settlementStatus: nil,
+                billGroupId: DefaultSeeder.defaultBillGroupId,
+                createdAt: ts,
+                updatedAt: ts,
+                deletedAt: nil
+            )
+        }
+
+        // 本月流水（0 = 今天）
+        let current: [Seed] = [
+            Seed(day: 0, hour: 8, minute: 15, category: "preset-expense-transit", amount: "26", note: "打车上班", source: .voiceLocal),
+            Seed(day: 0, hour: 12, minute: 38, category: "preset-expense-food", amount: "38", note: "公司食堂", source: .manual),
+            Seed(day: 0, hour: 19, minute: 20, category: "preset-expense-shopping", amount: "18", note: "便利店", source: .manual),
+            Seed(day: 1, hour: 9, minute: 5, category: "preset-expense-food", amount: "22", note: "早餐", source: .manual),
+            Seed(day: 1, hour: 12, minute: 30, category: "preset-expense-food", amount: "42", note: "午餐", source: .voiceLocal),
+            Seed(day: 2, hour: 18, minute: 10, category: "preset-expense-food", amount: "86", note: "晚餐", source: .manual),
+            Seed(day: 2, hour: 9, minute: 12, category: "preset-expense-transit", amount: "18", note: "地铁", source: .manual),
+            Seed(day: 3, hour: 14, minute: 0, category: "preset-expense-shopping", amount: "132", note: "网购", source: .ocrAPI),
+            Seed(day: 4, hour: 8, minute: 50, category: "preset-expense-food", amount: "16", note: "早餐", source: .manual),
+            Seed(day: 4, hour: 21, minute: 0, category: "preset-expense-fun", amount: "68", note: "电影", source: .manual),
+            Seed(day: 5, hour: 13, minute: 20, category: "preset-expense-food", amount: "48", note: "外卖", source: .voiceCloud),
+            Seed(day: 5, hour: 18, minute: 40, category: "preset-expense-transit", amount: "34", note: "打车", source: .voiceLocal),
+            Seed(day: 6, hour: 10, minute: 0, category: "preset-expense-medical", amount: "56", note: "药店", source: .manual),
+            Seed(day: 7, hour: 12, minute: 10, category: "preset-expense-food", amount: "32", note: "午餐", source: .manual),
+            Seed(day: 8, hour: 20, minute: 0, category: "preset-expense-shopping", amount: "264", note: "日用品", source: .ocrVision),
+            Seed(day: 9, hour: 9, minute: 0, category: "preset-expense-transit", amount: "12", note: "地铁", source: .manual),
+            Seed(day: 10, hour: 12, minute: 40, category: "preset-expense-food", amount: "45", note: "午餐", source: .voiceLocal),
+            Seed(day: 11, hour: 19, minute: 30, category: "preset-expense-food", amount: "112", note: "聚餐", source: .manual),
+            Seed(day: 12, hour: 15, minute: 0, category: "preset-expense-edu", amount: "199", note: "网课", source: .manual),
+            Seed(day: 14, hour: 10, minute: 20, category: "preset-expense-food", amount: "28", note: "咖啡", source: .manual),
+            Seed(day: 15, hour: 18, minute: 0, category: "preset-expense-housing", amount: "3500", note: "房租", source: .manual),
+            Seed(day: 16, hour: 12, minute: 0, category: "preset-expense-food", amount: "39", note: "午餐", source: .voiceCloud),
+            Seed(day: 17, hour: 9, minute: 30, category: "preset-expense-transit", amount: "22", note: "打车", source: .manual),
+            Seed(day: 18, hour: 20, minute: 0, category: "preset-expense-fun", amount: "128", note: "桌游", source: .manual),
+            Seed(day: 19, hour: 12, minute: 0, category: "preset-expense-food", amount: "36", note: "午餐", source: .manual),
+            Seed(day: 20, hour: 11, minute: 0, category: "preset-expense-shopping", amount: "89", note: "超市", source: .ocrLLM),
+            Seed(day: 21, hour: 8, minute: 30, category: "preset-expense-food", amount: "15", note: "早餐", source: .manual),
+            Seed(day: 22, hour: 13, minute: 0, category: "preset-expense-food", amount: "58", note: "午餐", source: .voiceLocal),
+            Seed(day: 24, hour: 19, minute: 0, category: "preset-expense-food", amount: "96", note: "晚餐", source: .manual),
+            Seed(day: 25, hour: 10, minute: 0, category: "preset-expense-other", amount: "30", note: "杂项", source: .manual)
+        ]
+        for item in current {
+            try repo.insert(make(todayStart, -item.day, item.hour, item.minute, item.category, item.amount, item.note, item.source,
+                                 clampToMonthStart: true))
+        }
+        // 收入
+        try repo.insert(make(todayStart, 0, 9, 0, "preset-income-salary", "8100", "工资", .manual, clampToMonthStart: true))
+        try repo.insert(make(todayStart, -12, 10, 0, "preset-income-invest", "680", "理财收益", .manual, clampToMonthStart: true))
+
+        // 上月流水（用于预算启发式 & 月度对比）
+        let prev: [(day: Int, cat: String, amount: String)] = [
+            (2, "preset-expense-housing", "3500"),
+            (3, "preset-expense-food", "1260"),
+            (4, "preset-expense-transit", "420"),
+            (5, "preset-expense-shopping", "860"),
+            (6, "preset-expense-fun", "360"),
+            (7, "preset-expense-medical", "180"),
+            (8, "preset-expense-edu", "200"),
+            (9, "preset-expense-other", "160")
+        ]
+        for item in prev {
+            try repo.insert(make(prevMonthStart, item.day, 12, 0, item.cat, item.amount, "上月 \(item.cat)", .manual))
+        }
+        try repo.insert(make(prevMonthStart, 0, 9, 0, "preset-income-salary", "8100", "工资", .manual))
+    }
+}
+#endif

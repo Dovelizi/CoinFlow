@@ -118,6 +118,7 @@ SOURCE_FILES: list[str] = [
     "Features/Voice/BillsVisionLLMClient.swift",
     # M6 后期 — 全局 Tab 导航（3 tab + 左右滑动）
     "Features/Main/MainTabView.swift",
+    "Features/Main/LieflatStatsHubView.swift",
     "Features/Main/HomeMainView.swift",
     "Features/Main/StatsHubView.swift",
     # V2 — Stats 深度分析（8 子页面 + ViewModel + 色族 token）
@@ -174,6 +175,10 @@ SOURCE_FILES: list[str] = [
     "Theme/AnimalIslandTheme.swift",
     "Theme/AnimalIslandThemeModifiers.swift",
     "Theme/AnimalIslandFont.swift",
+    # Theme — Lieflat Mono 主题（2026-12-27 新增）
+    "Theme/LieflatTheme.swift",
+    "Theme/LieflatIcon.swift",
+    "Theme/LieflatCharts.swift",
     # Common 工具（原未注册）
     "Features/Common/TabBarVisibility.swift",
     "Features/Common/InteractivePopEnabler.swift",

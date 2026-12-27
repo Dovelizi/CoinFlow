@@ -37,6 +37,11 @@ struct HomeMainView: View {
     @EnvironmentObject private var appState: AppState
     @EnvironmentObject private var tabBarVisibility: TabBarVisibility
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ObservedObject private var lieflatStore = LGAThemeStore.shared
+    @State private var lieflatReplay = 0
+    @State private var lieflatShown = false
+    private var isLieflat: Bool { LGAThemeRuntime.isLieflat }
     /// M7 [00-1]：长按截图卡展示的 ActionSheet 叠层
     @State private var showQuickAction = false
     /// M7 修复问题 2：直接在首页弹语音 sheet / PhotosPicker
@@ -54,26 +59,30 @@ struct HomeMainView: View {
                 ThemedBackgroundLayer(kind: .home)
                 VStack(spacing: 0) {
                     ScrollView {
-                        VStack(spacing: NotionTheme.space7) {
-                            // 滚动方向探针（0 高度，供 TabBarVisibility 读取偏移）
-                            Color.clear.frame(height: 0).tabBarScrollAnchor()
-                            brandHero
-                            heroData
-                            entriesRow
-                            // M7 [00-3]：loadError inline 渲染
-                            if let err = vm.loadError {
-                                loadErrorCard(err)
+                        if isLieflat {
+                            lieflatHomeContent
+                        } else {
+                            VStack(spacing: NotionTheme.space7) {
+                                // 滚动方向探针（0 高度，供 TabBarVisibility 读取偏移）
+                                Color.clear.frame(height: 0).tabBarScrollAnchor()
+                                brandHero
+                                heroData
+                                entriesRow
+                                // M7 [00-3]：loadError inline 渲染
+                                if let err = vm.loadError {
+                                    loadErrorCard(err)
+                                }
+                                if vm.recentRecords.isEmpty {
+                                    emptyRecentHint
+                                } else {
+                                    recentRecords
+                                }
                             }
-                            if vm.recentRecords.isEmpty {
-                                emptyRecentHint
-                            } else {
-                                recentRecords
-                            }
+                            .padding(.horizontal, NotionTheme.space5)
+                            .padding(.top, NotionTheme.space6)
+                            // 底部留白给浮动 tab bar
+                            .padding(.bottom, 100)
                         }
-                        .padding(.horizontal, NotionTheme.space5)
-                        .padding(.top, NotionTheme.space6)
-                        // 底部留白给浮动 tab bar
-                        .padding(.bottom, 100)
                     }
                     .trackScrollForTabBar(tabBarVisibility)
                 }
@@ -83,7 +92,23 @@ struct HomeMainView: View {
             // 删除底层 .blur，由 sheet 的真玻璃负责毛玻璃观感。
             .navigationBarHidden(true)
             .enableInteractivePop()
-            .onAppear { vm.reload() }
+            .onAppear {
+                vm.reload()
+                if isLieflat { lieflatShown = true }
+            }
+            .onChange(of: isLieflat) { newValue in
+                lieflatShown = false
+                if newValue {
+                    DispatchQueue.main.async {
+                        withAnimation(LieflatMotion.reveal(reduceMotion)) {
+                            lieflatShown = true
+                        }
+                    }
+                }
+            }
+            .onChange(of: lieflatStore.lieflatSystem) { _ in
+                lieflatReplay += 1
+            }
             // M8-Fix：冷启动时 .onAppear 早于 .task 里的 AppState.bootstrap()，
             // DatabaseManager.handle 还是 nil，会抛 "DB handle nil"。
             // HomeViewModel.reload() 已经会 guard isHandleOpen；这里额外监听
@@ -175,6 +200,232 @@ struct HomeMainView: View {
             }
         }
         .animation(Motion.snap, value: summaryFloating?.id)
+    }
+
+    // MARK: - Lieflat Mono 首页
+
+    @ViewBuilder
+    private var lieflatHomeContent: some View {
+        let palette = LieflatPalette.current
+        VStack(alignment: .leading, spacing: 18) {
+            Color.clear.frame(height: 0).tabBarScrollAnchor()
+
+            // 报头
+            HStack(alignment: .center, spacing: 10) {
+                LieflatBrandMark(size: 24, color: palette.ink)
+                Text("CoinFlow")
+                    .font(LieflatFont.title(20))
+                    .foregroundStyle(palette.ink)
+                Spacer()
+                Text(monthlyHeaderText.uppercased())
+                    .font(LieflatFont.tick(8.5))
+                    .kerning(1.1)
+                    .foregroundStyle(palette.inkTertiary)
+            }
+            .padding(.top, 8)
+            Rectangle().fill(palette.hairline).frame(height: 1)
+
+            // 月度净增 hero
+            VStack(alignment: .leading, spacing: 8) {
+                Text(vm.monthlyNet == 0 ? "本月净增" : "本月净增 · \(monthlyHeaderText.components(separatedBy: "·").last?.trimmingCharacters(in: .whitespaces) ?? "")")
+                    .font(LieflatFont.eyebrow(10))
+                    .foregroundStyle(palette.inkSecondary)
+                if vm.monthlyNet == 0 {
+                    Text("¥0")
+                        .font(.system(size: 44, weight: .bold).monospacedDigit())
+                        .foregroundStyle(palette.inkTertiary)
+                    Text("今天还没记账，从下方开始 ↓")
+                        .font(LieflatFont.small(12))
+                        .foregroundStyle(palette.inkSecondary)
+                } else {
+                    HStack(alignment: .firstTextBaseline, spacing: 3) {
+                        Text((vm.monthlyNet < 0 ? "−" : "+") + "¥")
+                            .font(.system(size: 20, weight: .semibold))
+                            .foregroundStyle(palette.inkTertiary)
+                        LieflatCountUp(
+                            value: lieflatAbsNet,
+                            fontSize: 46,
+                            color: palette.ink,
+                            decimals: lieflatNetHasFraction ? 2 : 0,
+                            replay: lieflatReplay
+                        )
+                    }
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.45)
+                    Text("一句话，一张图，一笔账")
+                        .font(LieflatFont.micro(9.5))
+                        .foregroundStyle(palette.inkTertiary)
+                }
+            }
+            .padding(.vertical, 2)
+            .opacity(lieflatShown ? 1 : 0)
+            .offset(y: lieflatShown ? 0 : 6)
+
+            // KPI 三栏 · 仅发丝分隔
+            HStack(spacing: 0) {
+                lieflatKPI("收入", "¥" + AmountFormatter.display(vm.monthlyIncome), palette)
+                Rectangle().fill(palette.hairline).frame(width: 1, height: 30)
+                lieflatKPI("支出", "¥" + AmountFormatter.display(vm.monthlyExpense), palette)
+                Rectangle().fill(palette.hairline).frame(width: 1, height: 30)
+                lieflatKPI("今日", "\(vm.todayCount) 笔", palette)
+            }
+            .padding(.vertical, 12)
+            .overlay(alignment: .top) { Rectangle().fill(palette.hairline).frame(height: 1) }
+            .overlay(alignment: .bottom) { Rectangle().fill(palette.hairline).frame(height: 1) }
+
+            // 入口卡
+            HStack(spacing: 12) {
+                lieflatEntryCard(icon: .camera, title: "截图记账", subtitle: "OCR 自动识别", hint: "从相册选择 / 拍照", action: { showQuickAction = true })
+                lieflatEntryCard(icon: .mic, title: "语音记账", subtitle: "一句话多笔", hint: "按住说一句", action: { showVoice = true })
+            }
+            .opacity(lieflatShown ? 1 : 0)
+            .offset(y: lieflatShown ? 0 : 8)
+
+            if let err = vm.loadError {
+                HStack(alignment: .top, spacing: 8) {
+                    LieflatIcon(name: .other, size: 14, color: palette.inkSecondary)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("数据加载出现问题").font(LieflatFont.headline(13)).foregroundStyle(palette.ink)
+                        Text(err).font(LieflatFont.small(11)).foregroundStyle(palette.inkSecondary).lineLimit(3)
+                    }
+                    Spacer()
+                    Button { vm.reload() } label: {
+                        Text("重试").font(LieflatFont.eyebrow(10)).foregroundStyle(palette.ink)
+                            .padding(.horizontal, 8).padding(.vertical, 4)
+                            .overlay(RoundedRectangle(cornerRadius: 6).stroke(palette.hairline, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(12)
+                .background(RoundedRectangle(cornerRadius: 16).fill(palette.card))
+                .overlay(RoundedRectangle(cornerRadius: 16).stroke(palette.hairline, lineWidth: 1))
+            }
+
+            // 最近记录
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("最近记录")
+                        .font(LieflatFont.headline(15))
+                        .foregroundStyle(palette.ink)
+                    Spacer()
+                    Button { switchTab(.records) } label: {
+                        Text("全部 →").font(LieflatFont.eyebrow(9.5)).foregroundStyle(palette.inkTertiary)
+                    }
+                    .buttonStyle(.plain)
+                }
+                if vm.recentRecords.isEmpty {
+                    VStack(spacing: 8) {
+                        LieflatIcon(name: .records, size: 28, color: palette.inkTertiary, hairColor: palette.inkFaint)
+                        Text("还没有任何记录").font(LieflatFont.headline(13)).foregroundStyle(palette.ink)
+                        Text("用上方两种方式开启你的第一笔").font(LieflatFont.small(11)).foregroundStyle(palette.inkTertiary)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 26)
+                    .overlay(RoundedRectangle(cornerRadius: 18).stroke(palette.hairline, lineWidth: 1))
+                } else {
+                    VStack(spacing: 0) {
+                        ForEach(Array(vm.recentRecords.prefix(3).enumerated()), id: \.element.id) { idx, record in
+                            lieflatRecentRow(record: record, category: vm.category(for: record), palette: palette)
+                            if idx < min(2, vm.recentRecords.count - 1) {
+                                Rectangle().fill(palette.hairline).frame(height: 1).padding(.leading, 46)
+                            }
+                        }
+                    }
+                    .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(palette.card))
+                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(palette.hairline, lineWidth: 1))
+                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                }
+            }
+            .opacity(lieflatShown ? 1 : 0)
+            .offset(y: lieflatShown ? 0 : 10)
+        }
+        .padding(.horizontal, 18)
+        .padding(.top, 12)
+        .padding(.bottom, 104)
+    }
+
+    private var lieflatAbsNet: Double {
+        NSDecimalNumber(decimal: vm.monthlyNet < 0 ? -vm.monthlyNet : vm.monthlyNet).doubleValue
+    }
+
+    private var lieflatNetHasFraction: Bool {
+        let d = vm.monthlyNet < 0 ? -vm.monthlyNet : vm.monthlyNet
+        var rounded = Decimal()
+        var value = d
+        NSDecimalRound(&rounded, &value, 0, .plain)
+        return rounded != d
+    }
+
+    @ViewBuilder
+    private func lieflatKPI(_ label: String, _ value: String, _ palette: LieflatPalette) -> some View {
+        VStack(spacing: 4) {
+            Text(label)
+                .font(LieflatFont.eyebrow(9))
+                .foregroundStyle(palette.inkTertiary)
+            Text(value)
+                .font(LieflatFont.number(14))
+                .foregroundStyle(palette.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    @ViewBuilder
+    private func lieflatEntryCard(icon: LieflatIconName, title: String, subtitle: String,
+                                  hint: String, action: @escaping () -> Void) -> some View {
+        let palette = LieflatPalette.current
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 6) {
+                LieflatIcon(name: icon, size: 26, color: palette.ink, hairColor: palette.inkFaint)
+                Spacer(minLength: 6)
+                Text(title).font(LieflatFont.headline(15)).foregroundStyle(palette.ink)
+                Text(subtitle).font(LieflatFont.small(11)).foregroundStyle(palette.inkSecondary)
+                Spacer(minLength: 6)
+                Text(hint)
+                    .font(LieflatFont.micro(9))
+                    .foregroundStyle(palette.inkTertiary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(height: 132)
+            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(palette.card))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(palette.hairline, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(title)，\(subtitle)")
+    }
+
+    @ViewBuilder
+    private func lieflatRecentRow(record: Record, category: Category?, palette: LieflatPalette) -> some View {
+        HStack(spacing: 10) {
+            LieflatIcon(
+                name: .category(systemName: category?.icon ?? ""),
+                size: 20,
+                color: palette.ink,
+                hairColor: palette.inkFaint
+            )
+            .frame(width: 28, height: 28)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(category?.name ?? "—")
+                    .font(LieflatFont.headline(13.5))
+                    .foregroundStyle(palette.ink)
+                Text("\(timeText(record.occurredAt)) · \(sourceText(record.source))")
+                    .font(LieflatFont.small(10.5))
+                    .foregroundStyle(palette.inkTertiary)
+            }
+            Spacer(minLength: 8)
+            Text(((category?.kind ?? .expense) == .income ? "+" : "−") + "¥" + AmountFormatter.display(record.amount))
+                .font(LieflatFont.number(14))
+                .foregroundStyle(palette.ink)
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
+        .contentShape(Rectangle())
+        .onTapGesture { switchTab(.records) }
     }
 
     // MARK: - Brand hero

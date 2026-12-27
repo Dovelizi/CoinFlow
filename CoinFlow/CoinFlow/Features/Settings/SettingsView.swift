@@ -22,6 +22,10 @@ struct SettingsView: View {
     @EnvironmentObject private var amountTint: AmountTintStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// Lieflat 主题入场动画开关
+    @State private var lieflatShown = false
 
     /// 观察主题开关：设置页自身需要在主题切换时同步刷新"外观"段的选中态
     @ObservedObject private var themeStore = LGAThemeStore.shared
@@ -84,6 +88,7 @@ struct SettingsView: View {
     /// 导航栏标题色（Animal Island → 暖棕；DarkLiquid → 白；Notion → 墨水黑）
     private var navTitleColor: Color {
         if themeStore.kind == .animalIsland { return AnimalIslandTheme.textPrimary }
+        if themeStore.kind == .lieflat { return LieflatPalette.current.ink }
         return themeStore.isEnabled ? Color.white : Color.inkPrimary
     }
 
@@ -105,15 +110,39 @@ struct SettingsView: View {
 
     // MARK: - Body
 
+    private var isLieflat: Bool { LGAThemeRuntime.isLieflat }
+    private var palette: LieflatPalette { LieflatPalette.current }
+
     var body: some View {
         ZStack {
             ThemedBackgroundLayer(kind: .settings)
-            VStack(spacing: 0) {
-                navBar
-                scrollBody
+            if isLieflat {
+                lieflatScrollBody
+            } else {
+                VStack(spacing: 0) {
+                    navBar
+                    scrollBody
+                }
             }
         }
-        .onAppear { loadFromStorage() }
+        .onAppear {
+            loadFromStorage()
+            if isLieflat { lieflatShown = true }
+            #if DEBUG
+            if ProcessInfo.processInfo.environment["COINFLOW_OPEN_APPEARANCE"] == "1" {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                    showAppearancePage = true
+                }
+            }
+            #endif
+        }
+        .onChange(of: themeStore.lieflatSystem) { _ in
+            guard isLieflat else { return }
+            lieflatShown = false
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                lieflatShown = true
+            }
+        }
         .navigationBarHidden(true)
         .enableInteractivePop()
         .hideTabBar(if: !embeddedInTab)
@@ -168,6 +197,562 @@ struct SettingsView: View {
                     aboutSection
                 }
                 .padding(NotionTheme.space5)
+            }
+        }
+    }
+
+    // MARK: - Lieflat Mono · 我的
+
+    @ViewBuilder
+    private var lieflatScrollBody: some View {
+        if embeddedInTab {
+            ScrollViewWithTabBarTracking { lieflatBody }
+        } else {
+            ScrollView { lieflatBody }
+        }
+    }
+
+    private var lieflatBody: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            if embeddedInTab {
+                Color.clear.frame(height: 0).tabBarScrollAnchor()
+            }
+            lieflatHeader
+            lieflatProfile
+            lieflatAppearanceSection
+            lieflatAccountSection
+            lieflatRecordSection
+            lieflatSyncSection
+            lieflatAboutSection
+            lieflatFooter
+        }
+        .padding(.horizontal, 18)
+        .padding(.top, embeddedInTab ? 8 : 4)
+        .padding(.bottom, embeddedInTab ? 104 : 36)
+        .opacity(lieflatShown ? 1 : 0)
+        .offset(y: lieflatShown ? 0 : 8)
+    }
+
+    private var lieflatHeader: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .center, spacing: 8) {
+                if !embeddedInTab {
+                    Button { dismiss() } label: {
+                        LieflatIcon(name: .chevron, size: 16, color: palette.ink)
+                            .rotationEffect(.degrees(180))
+                            .frame(width: 30, height: 30)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("返回")
+                }
+                Text("SETTINGS · 个人中心")
+                    .font(LieflatFont.eyebrow(9.5))
+                    .tracking(1.4)
+                    .foregroundStyle(palette.inkTertiary)
+                Spacer()
+                Text("v\(appVersion)")
+                    .font(LieflatFont.tick(9))
+                    .tracking(0.8)
+                    .foregroundStyle(palette.inkFaint)
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text(embeddedInTab ? "我的" : "设置")
+                    .font(LieflatFont.display(30))
+                    .foregroundStyle(palette.ink)
+                Text("PROFILE")
+                    .font(LieflatFont.tick(9))
+                    .tracking(2)
+                    .foregroundStyle(palette.inkTertiary)
+            }
+        }
+    }
+
+    private var lieflatProfile: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 14) {
+                ZStack {
+                    Circle().stroke(palette.hairlineStrong, lineWidth: 1)
+                    Circle().stroke(palette.hairline, lineWidth: 1).padding(5)
+                    Text(avatarLetter)
+                        .font(LieflatFont.display(26))
+                        .foregroundStyle(palette.ink)
+                }
+                .frame(width: 66, height: 66)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(displayName)
+                        .font(LieflatFont.title(19))
+                        .foregroundStyle(palette.ink)
+                    Text(headerSubtitle)
+                        .font(LieflatFont.small(11))
+                        .foregroundStyle(palette.inkTertiary)
+                    Text(FeishuConfig.isConfigured ? "FEISHU · SYNC READY" : "LOCAL ONLY · NO SYNC")
+                        .font(LieflatFont.tick(8.5))
+                        .tracking(1.2)
+                        .foregroundStyle(palette.inkFaint)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.bottom, 14)
+            Rectangle().fill(palette.hairline).frame(height: 1)
+            HStack(spacing: 0) {
+                lieflatProfileStat("已记账", recordCount > 0 ? "\(recordCount) 笔" : "—")
+                Rectangle().fill(palette.hairline).frame(width: 1, height: 30)
+                lieflatProfileStat("加入", joinedDaysText.isEmpty ? "—" : joinedDaysText.replacingOccurrences(of: "加入 ", with: "").replacingOccurrences(of: "今天加入", with: "今天"))
+                Rectangle().fill(palette.hairline).frame(width: 1, height: 30)
+                lieflatProfileStat("同步", FeishuConfig.isConfigured ? "已配置" : "未配置")
+            }
+            .padding(.top, 12)
+        }
+    }
+
+    private func lieflatProfileStat(_ label: String, _ value: String) -> some View {
+        VStack(spacing: 3) {
+            Text(label)
+                .font(LieflatFont.eyebrow(9))
+                .foregroundStyle(palette.inkTertiary)
+            Text(value)
+                .font(LieflatFont.number(13))
+                .foregroundStyle(palette.ink)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func lieflatSectionHeader(_ zh: String, _ en: String, _ icon: LieflatIconName) -> some View {
+        HStack(spacing: 6) {
+            LieflatIcon(name: icon, size: 12, color: palette.inkSecondary, hairColor: palette.inkFaint)
+            Text(zh)
+                .font(LieflatFont.eyebrow(10))
+                .foregroundStyle(palette.inkSecondary)
+            Text(en)
+                .font(LieflatFont.tick(8.5))
+                .tracking(1.2)
+                .foregroundStyle(palette.inkTertiary)
+            Spacer()
+        }
+    }
+
+    private func lieflatCard<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        content()
+            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(palette.card))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(palette.hairline, lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+
+    private var lieflatHairline: some View {
+        Rectangle().fill(palette.hairline).frame(height: 1).padding(.leading, 46)
+    }
+
+    private func lieflatRow<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        content()
+            .padding(.horizontal, 14)
+            .padding(.vertical, 13)
+            .contentShape(Rectangle())
+    }
+
+    private func lieflatNavRow(icon: LieflatIconName,
+                               title: String,
+                               rightText: String? = nil,
+                               showChevron: Bool = true,
+                               accessibilityHint: String = "",
+                               action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                LieflatIcon(name: icon, size: 18, color: palette.glyph, hairColor: palette.faint)
+                    .frame(width: 22)
+                Text(title)
+                    .font(LieflatFont.body(14.5))
+                    .foregroundStyle(palette.ink)
+                Spacer(minLength: 8)
+                if let rightText {
+                    Text(rightText)
+                        .font(LieflatFont.small(11))
+                        .foregroundStyle(palette.inkTertiary)
+                        .lineLimit(1)
+                }
+                if showChevron {
+                    LieflatIcon(name: .chevron, size: 11, color: palette.inkTertiary)
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 13)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(accessibilityHint)
+    }
+
+    private func lieflatIconTitle(icon: LieflatIconName, title: String, subtitle: String? = nil) -> some View {
+        HStack(spacing: 10) {
+            LieflatIcon(name: icon, size: 18, color: palette.glyph, hairColor: palette.faint)
+                .frame(width: 22)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(LieflatFont.body(14.5))
+                    .foregroundStyle(palette.ink)
+                if let subtitle {
+                    Text(subtitle)
+                        .font(LieflatFont.small(10.5))
+                        .foregroundStyle(palette.inkTertiary)
+                        .lineLimit(2)
+                }
+            }
+        }
+    }
+
+    private func lieflatToggleRow(icon: LieflatIconName,
+                                  title: String,
+                                  subtitle: String?,
+                                  isOn: Binding<Bool>,
+                                  disabled: Bool = false,
+                                  onChange: @escaping (Bool) -> Void = { _ in }) -> some View {
+        HStack(spacing: 10) {
+            LieflatIcon(name: icon, size: 18, color: disabled ? palette.inkFaint : palette.glyph, hairColor: palette.faint)
+                .frame(width: 22)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(LieflatFont.body(14.5))
+                    .foregroundStyle(disabled ? palette.inkTertiary : palette.ink)
+                if let subtitle {
+                    Text(subtitle)
+                        .font(LieflatFont.small(10.5))
+                        .foregroundStyle(palette.inkTertiary)
+                        .lineLimit(2)
+                }
+            }
+            Spacer(minLength: 8)
+            Toggle("", isOn: isOn)
+                .labelsHidden()
+                .tint(palette.ink)
+                .disabled(disabled)
+                .onChange(of: isOn.wrappedValue) { newValue in
+                    onChange(newValue)
+                }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+    }
+
+    private func lieflatExpandedChevron(_ expanded: Bool) -> some View {
+        LieflatIcon(name: .chevron, size: 11, color: palette.inkTertiary)
+            .rotationEffect(.degrees(expanded ? 90 : 0))
+    }
+
+    private var lieflatAppearanceSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            lieflatSectionHeader("外观", "APPEARANCE", .palette)
+            lieflatCard {
+                VStack(spacing: 0) {
+                    lieflatNavRow(icon: .palette,
+                                  title: "主题与颜色",
+                                  rightText: appearanceSummaryText,
+                                  accessibilityHint: "切换主题与金额配色",
+                                  action: { showAppearancePage = true })
+                }
+            }
+        }
+    }
+
+    private var lieflatAccountSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            lieflatSectionHeader("账户与安全", "SECURITY", .shield)
+            lieflatCard {
+                VStack(spacing: 0) {
+                    lieflatNavRow(icon: .gear,
+                                  title: "系统配置",
+                                  rightText: systemConfigRightText,
+                                  accessibilityHint: "编辑 LLM 与飞书 API 凭据",
+                                  action: { showSystemConfig = true })
+                    lieflatHairline
+                    lieflatToggleRow(
+                        icon: .shield,
+                        title: biometricAvailable
+                            ? "启动需 \(biometricKind.displayName) 解锁"
+                            : "本机未配置 Face / Touch ID",
+                        subtitle: "启用后，App 冷启动会先要求生物验证",
+                        isOn: $biometricEnabled,
+                        disabled: !biometricAvailable,
+                        onChange: { newValue in
+                            settings.setBool(SettingsKey.biometricEnabled, newValue)
+                            UserDefaults.standard.set(newValue, forKey: "security.biometric_enabled_mirror")
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    private var lieflatRecordSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            lieflatSectionHeader("记账", "LEDGER", .records)
+            lieflatCard {
+                VStack(spacing: 0) {
+                    Button {
+                        withAnimation(LieflatMotion.reveal(reduceMotion) ?? .default) {
+                            backTapEnabled.toggle()
+                        }
+                        settings.setBool(SettingsKey.backTapEnabled, backTapEnabled)
+                    } label: {
+                        HStack(spacing: 10) {
+                            lieflatIconTitle(icon: .tap, title: "敲击背面 ×2 触发", subtitle: "需要在系统设置中绑定 CoinFlow 快捷指令")
+                            Spacer(minLength: 8)
+                            lieflatSwitch(isOn: backTapEnabled)
+                        }
+                        .padding(.horizontal, 14).padding(.vertical, 12).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("敲击背面快速记账")
+                    lieflatHairline
+                    lieflatNavRow(icon: .info,
+                                  title: "如何配置",
+                                  rightText: nil,
+                                  accessibilityHint: "查看 Back Tap 配置教程",
+                                  action: { showBackTapDoc = true })
+                    lieflatHairline
+                    Button {
+                        withAnimation(LieflatMotion.quarticOut) { voiceFieldsExpanded.toggle() }
+                    } label: {
+                        HStack(spacing: 10) {
+                            lieflatIconTitle(icon: .mic, title: "语音必填字段", subtitle: voiceFieldsSummary)
+                            Spacer(minLength: 8)
+                            lieflatExpandedChevron(voiceFieldsExpanded)
+                        }
+                        .padding(.horizontal, 14).padding(.vertical, 12).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    if voiceFieldsExpanded {
+                        VStack(spacing: 0) {
+                            ForEach(lieflatVoiceFields, id: \.0) { key, label, icon in
+                                lieflatVoiceToggle(key: key, label: label, icon: icon)
+                                if key != lieflatVoiceFields.last?.0 { lieflatHairline }
+                            }
+                        }
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                    }
+                    lieflatHairline
+                    Button {
+                        withAnimation(LieflatMotion.quarticOut) { recordsLayoutExpanded.toggle() }
+                    } label: {
+                        HStack(spacing: 10) {
+                            lieflatIconTitle(icon: .grid, title: "流水列表布局", subtitle: layoutLabel(recordsListLayout))
+                            Spacer(minLength: 8)
+                            lieflatExpandedChevron(recordsLayoutExpanded)
+                        }
+                        .padding(.horizontal, 14).padding(.vertical, 12).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    if recordsLayoutExpanded {
+                        HStack(spacing: 8) {
+                            ForEach(RecordsLayout.allCases, id: \.self) { l in
+                                lieflatLayoutPill(l)
+                            }
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.bottom, 12)
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                    }
+                    lieflatHairline
+                    lieflatNavRow(icon: .folder, title: "分类管理", accessibilityHint: "进入分类管理页") {
+                        showCategoryManager = true
+                    }
+                    lieflatHairline
+                    lieflatNavRow(icon: .wallet, title: "默认账本", rightText: "我的账本", accessibilityHint: "默认账本设置（V2 开放）") {}
+                }
+            }
+        }
+    }
+
+    private var lieflatVoiceFields: [(String, String, LieflatIconName)] {
+        [("amount", "金额", .salary),
+         ("occurred_at", "日期", .clock),
+         ("direction", "收支方向", .transfer),
+         ("category", "分类", .folder)]
+    }
+
+    @ViewBuilder
+    private func lieflatVoiceToggle(key: String, label: String, icon: LieflatIconName) -> some View {
+        let binding = Binding<Bool>(
+            get: { voiceRequiredFields.contains(key) },
+            set: { newValue in
+                if newValue { voiceRequiredFields.insert(key) }
+                else { voiceRequiredFields.remove(key) }
+                persistRequiredFields()
+            }
+        )
+        lieflatToggleRow(icon: icon, title: label, subtitle: nil, isOn: binding)
+    }
+
+    private func lieflatLayoutPill(_ l: RecordsLayout) -> some View {
+        let active = recordsListLayout == l
+        return Button {
+            withAnimation(LieflatMotion.quarticOut) {
+                recordsListLayout = l
+                settings.set(key: SettingsKey.recordsListLayout, value: l.rawValue)
+            }
+        } label: {
+            HStack(spacing: 6) {
+                LieflatIcon(name: l == .list ? .records : .grid, size: 13,
+                            color: active ? palette.bg : palette.inkSecondary)
+                Text(layoutLabel(l))
+                    .font(LieflatFont.small(12))
+                    .foregroundStyle(active ? palette.bg : palette.inkSecondary)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 8)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(active ? palette.ink : Color.clear))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(active ? Color.clear : palette.hairline, lineWidth: 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(layoutLabel(l)) 布局\(active ? "，已选中" : "")")
+    }
+
+    private func lieflatSwitch(isOn: Bool) -> some View {
+        HStack(spacing: 0) {
+            Spacer(minLength: 0)
+        }
+        .frame(width: 44, height: 26)
+        .background(Capsule().fill(isOn ? palette.ink : palette.chipFill))
+        .overlay(Capsule().stroke(isOn ? Color.clear : palette.hairline, lineWidth: 1))
+        .overlay(alignment: isOn ? .trailing : .leading) {
+            Circle()
+                .fill(isOn ? palette.bg : palette.inkTertiary)
+                .frame(width: 20, height: 20)
+                .padding(3)
+        }
+        .animation(LieflatMotion.quarticOut, value: isOn)
+    }
+
+    private var lieflatSyncSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            lieflatSectionHeader("同步与数据", "SYNC & DATA", .sync)
+            lieflatCard {
+                VStack(spacing: 0) {
+                    lieflatNavRow(icon: .sync,
+                                  title: "同步状态",
+                                  rightText: appState.data.pendingCount == 0 ? "已同步" : "\(appState.data.pendingCount) 待上传",
+                                  accessibilityHint: "查看同步队列、错误详情，并可从飞书拉取",
+                                  action: { showSyncStatus = true })
+                    lieflatHairline
+                    lieflatNavRow(icon: .download,
+                                  title: "数据导入 / 导出",
+                                  accessibilityHint: "导出 CSV / JSON，或从其他 App 导入",
+                                  action: { showDataIO = true })
+                    lieflatHairline
+                    lieflatNavRow(icon: .doc,
+                                  title: "账单总结",
+                                  rightText: summaryRightText,
+                                  accessibilityHint: "查看 LLM 生成的周/月/年情绪化复盘",
+                                  action: { showSummaryList = true })
+                }
+            }
+        }
+    }
+
+    private var lieflatAboutSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            lieflatSectionHeader("关于", "ABOUT", .info)
+            lieflatCard {
+                VStack(spacing: 0) {
+                    lieflatRow {
+                        HStack(spacing: 10) {
+                            lieflatIconTitle(icon: .info, title: "版本")
+                            Spacer()
+                            Text(appVersion)
+                                .font(LieflatFont.small(11))
+                                .foregroundStyle(palette.inkTertiary)
+                        }
+                    }
+                    lieflatHairline
+                    Button {
+                        withAnimation(LieflatMotion.quarticOut) { diagnosticsExpanded.toggle() }
+                    } label: {
+                        HStack(spacing: 10) {
+                            lieflatIconTitle(icon: .pulse, title: "配置诊断")
+                            Spacer(minLength: 8)
+                            lieflatExpandedChevron(diagnosticsExpanded)
+                        }
+                        .padding(.horizontal, 14).padding(.vertical, 13).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    if diagnosticsExpanded {
+                        VStack(spacing: 0) {
+                            lieflatHairline
+                            lieflatRow {
+                                HStack(spacing: 10) {
+                                    lieflatIconTitle(icon: .gear, title: "配置文件")
+                                    Spacer()
+                                    Text(AppConfig.shared.sourceDescription)
+                                        .font(LieflatFont.small(11))
+                                        .foregroundStyle(palette.inkTertiary)
+                                        .lineLimit(1)
+                                }
+                            }
+                            lieflatHairline
+                            lieflatRow {
+                                HStack(spacing: 10) {
+                                    LieflatIcon(name: FeishuConfig.isConfigured ? .check : .warning, size: 18,
+                                                color: FeishuConfig.isConfigured ? palette.glyph : palette.hero,
+                                                hairColor: palette.faint)
+                                        .frame(width: 22)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("飞书多维表格")
+                                            .font(LieflatFont.body(14.5))
+                                            .foregroundStyle(palette.ink)
+                                        if FeishuConfig.isConfigured, FeishuConfig.hasBitable,
+                                           let url = FeishuConfig.bitableURL, !url.isEmpty {
+                                            Text(url)
+                                                .font(LieflatFont.small(10.5))
+                                                .foregroundStyle(palette.inkTertiary)
+                                                .lineLimit(1)
+                                                .truncationMode(.middle)
+                                        }
+                                    }
+                                    Spacer()
+                                    Text(FeishuConfig.isConfigured ? "已配置" : "未配置")
+                                        .font(LieflatFont.small(11))
+                                        .foregroundStyle(FeishuConfig.isConfigured ? palette.inkSecondary : palette.inkTertiary)
+                                }
+                            }
+                            ForEach(AppConfig.shared.configurationSummary(), id: \.name) { item in
+                                lieflatHairline
+                                lieflatRow {
+                                    HStack(spacing: 10) {
+                                        LieflatIcon(name: item.ok ? .check : .warning, size: 18,
+                                                    color: item.ok ? palette.glyph : palette.hero,
+                                                    hairColor: palette.faint)
+                                            .frame(width: 22)
+                                        Text(item.name)
+                                            .font(LieflatFont.body(14))
+                                            .foregroundStyle(palette.ink)
+                                        Spacer()
+                                        Text(item.ok ? "已配置" : "未配置")
+                                            .font(LieflatFont.small(11))
+                                            .foregroundStyle(item.ok ? palette.inkSecondary : palette.inkTertiary)
+                                    }
+                                }
+                            }
+                        }
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                    }
+                }
+            }
+        }
+    }
+
+    private var lieflatFooter: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Rectangle().fill(palette.hairline).frame(height: 1)
+            HStack {
+                Text("COINFLOW · 一句话，一张图，一笔账")
+                    .font(LieflatFont.tick(8.5))
+                    .tracking(1.0)
+                    .foregroundStyle(palette.inkFaint)
+                Spacer()
+                Text("LIEFLAT MONO")
+                    .font(LieflatFont.tick(8.5))
+                    .tracking(1.2)
+                    .foregroundStyle(palette.inkFaint)
             }
         }
     }
@@ -293,6 +878,7 @@ struct SettingsView: View {
         case .notion:        themeName = "Dark Notion"
         case .liquidGlass:   themeName = "Liquid Glass"
         case .animalIsland:  themeName = "Animal Island"
+        case .lieflat:       themeName = "Lieflat Mono"
         }
         return "\(themeName) · \(amountTint.palette.displayName)"
     }
@@ -864,6 +1450,33 @@ struct SettingsSection<Content: View>: View {
         self.content = content
     }
     var body: some View {
+        if themeStore.kind == .lieflat {
+            let palette = LieflatPalette.current
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 6) {
+                    if let icon {
+                        LieflatIcon(name: .category(systemName: icon), size: 12,
+                                    color: palette.inkSecondary, hairColor: palette.inkFaint)
+                    }
+                    Text(title)
+                        .font(LieflatFont.eyebrow(10))
+                        .foregroundStyle(palette.inkSecondary)
+                }
+                if wrapInCard {
+                    content()
+                        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(palette.card))
+                        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(palette.hairline, lineWidth: 1))
+                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                } else {
+                    content()
+                }
+            }
+        } else {
+            legacyBody
+        }
+    }
+
+    private var legacyBody: some View {
         VStack(alignment: .leading, spacing: NotionTheme.space3) {
             // 全主题统一：13pt / Regular / 灰色 + 左侧小图标（参考图 09-settings 风格）
             HStack(spacing: 6) {
@@ -898,6 +1511,29 @@ struct SettingsRow: View {
     let valueText: String
     @ObservedObject private var themeStore = LGAThemeStore.shared
     var body: some View {
+        if themeStore.kind == .lieflat {
+            let palette = LieflatPalette.current
+            HStack(spacing: 10) {
+                LieflatIcon(name: .category(systemName: icon), size: 18,
+                            color: palette.glyph, hairColor: palette.faint)
+                    .frame(width: 22)
+                Text(title)
+                    .font(LieflatFont.body(14.5))
+                    .foregroundStyle(palette.ink)
+                Spacer()
+                Text(valueText)
+                    .font(LieflatFont.small(11))
+                    .foregroundStyle(palette.inkTertiary)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 13)
+        } else {
+            legacyBody
+        }
+    }
+
+    private var legacyBody: some View {
         let isLGA = themeStore.isEnabled
         let iconColor: Color = isLGA ? LGATheme.textSecondary : Color.inkSecondary
         let titleColor: Color = isLGA ? Color.white : Color.inkPrimary
