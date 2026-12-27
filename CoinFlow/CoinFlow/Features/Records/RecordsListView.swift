@@ -135,13 +135,20 @@ struct RecordsListView: View {
                 StatsMonthPickerSheet(selected: vm.selectedYearMonth ?? .current) { picked in
                     vm.selectedYearMonth = picked
                 }
-                .presentationDetents([.medium])
-                .presentationDragIndicator(.visible)
+                .presentationDetents([.height(380)])
+                .presentationDragIndicator(.hidden)
             }
             .onAppear {
                 consumePendingAction()
                 loadLayoutFromSettings()
                 if isLieflat { lieflatShown = true }
+                #if DEBUG
+                if ProcessInfo.processInfo.environment["COINFLOW_OPEN_RECORD_DETAIL"] == "1" {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) {
+                        if detailRecord == nil { detailRecord = vm.groups.flatMap(\.records).first }
+                    }
+                }
+                #endif
             }
             .onChange(of: lieflatStore.lieflatSystem) { _ in
                 lieflatShown = false
@@ -538,7 +545,7 @@ struct RecordsListView: View {
                 .accessibilityLabel("新建（长按显示更多）")
                 Button {
                     Haptics.tap()
-                    withAnimation(LieflatMotion.quarticOut) {
+                    withAnimation(LieflatMotion.quarticOut(duration: 0.45)) {
                         showSearchBar.toggle()
                         if showSearchBar {
                             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { searchFocused = true }
@@ -612,7 +619,7 @@ struct RecordsListView: View {
             .padding(.bottom, 104)
             .opacity(lieflatShown ? 1 : 0)
             .offset(y: lieflatShown ? 0 : 8)
-            .animation(LieflatMotion.reveal(reduceMotion, duration: 0.35), value: lieflatShown)
+            .animation(LieflatMotion.reveal(reduceMotion, duration: 0.65), value: lieflatShown)
         }
         .scrollIndicators(.hidden)
         .trackScrollForTabBar(tabBarVisibility)
@@ -654,7 +661,7 @@ struct RecordsListView: View {
         let p = palette
         let net = vm.dayNet(for: group)
         let netText = (net > 0 ? "+" : net < 0 ? "−" : "") + "¥" + AmountFormatter.display(net < 0 ? -net : net)
-        let delay = LieflatMotion.staggerDelay(index, step: 0.05, max: 8)
+        let delay = LieflatMotion.staggerDelay(index, step: 0.075, max: 8)
         return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
                 Text(group.headerText)
@@ -680,7 +687,7 @@ struct RecordsListView: View {
         }
         .opacity(lieflatShown ? 1 : 0)
         .offset(y: lieflatShown ? 0 : 10)
-        .animation(LieflatMotion.reveal(reduceMotion, delay: delay, duration: 0.4), value: lieflatShown)
+        .animation(LieflatMotion.reveal(reduceMotion, delay: delay, duration: 0.7), value: lieflatShown)
     }
 
     private func lieflatRow(_ record: Record) -> some View {
@@ -777,6 +784,7 @@ struct RecordsListView: View {
         case .manual: source = "手动"
         case .ocrVision, .ocrAPI, .ocrLLM: source = "截图"
         case .voiceLocal, .voiceCloud: source = "语音"
+        case .ai: source = "AI"
         }
         let note = (record.note ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         return note.isEmpty ? "\(time) · \(source)" : "\(time) · \(source) · \(note)"

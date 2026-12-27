@@ -4,7 +4,7 @@
 //  全部遵循 lieflat-charts 的 Lieflat Mono 规则：
 //  - 纸灰同底、1px 发丝线分卡、无阴影无渐变
 //  - 图表不画轴网格，刻度 / 数值是图表本体，圆头笔画
-//  - 动效统一 quarticOut，条 / 列 stagger 80–130ms，点按重播
+//  - 动效统一 quarticOut，条 / 列 stagger 80–130ms，每次滚动进入视口时重播
 //  - 取色走 LieflatTemplate：显式预设全页上色；综合模式按图表语义取色
 //    （时间 / 热力 / 排名 → 青瓷蓝，构成 / 类目 → 椰林绿，主角 → 编辑部红）
 
@@ -175,11 +175,10 @@ private struct LFLinePlot: View {
     let expense: [Double]
     let palette: LieflatPalette
     let height: CGFloat
-    let replay: Int
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isVisible = false
     @State private var progress: CGFloat = 0
-    @State private var token = 0
 
     private var maxValue: Double {
         max(max(income.max() ?? 0, expense.max() ?? 0), 1)
@@ -212,41 +211,47 @@ private struct LFLinePlot: View {
                         .frame(width: geo.size.width, height: 1)
                         .position(x: geo.size.width / 2, y: geo.size.height * tick.y)
                 }
-                LFLineShape(points: incomeShape)
-                    .trim(from: 0, to: progress)
-                    .stroke(palette.data2,
-                            style: StrokeStyle(lineWidth: 1.4, lineCap: .round,
-                                               lineJoin: .round, dash: [4, 3]))
-                LFLineShape(points: expenseShape)
-                    .trim(from: 0, to: progress)
-                    .stroke(palette.chartAccent,
-                            style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
-                if let last = expenseShape.last {
-                    Circle()
-                        .fill(palette.chartAccent)
-                        .frame(width: 6, height: 6)
-                        .position(x: last.x * geo.size.width,
-                                  y: last.y * geo.size.height)
-                        .opacity(progress > 0.92 ? 1 : 0)
-                        .animation(LieflatMotion.quarticOut(duration: 0.25), value: progress)
-                }
-                if let last = incomeShape.last {
-                    Circle()
-                        .fill(palette.data2)
-                        .frame(width: 5, height: 5)
-                        .position(x: last.x * geo.size.width,
-                                  y: last.y * geo.size.height)
-                        .opacity(progress > 0.92 ? 1 : 0)
-                        .animation(LieflatMotion.quarticOut(duration: 0.25), value: progress)
+                if isVisible {
+                    LFLineShape(points: incomeShape)
+                        .trim(from: 0, to: progress)
+                        .stroke(palette.data2,
+                                style: StrokeStyle(lineWidth: 1.4, lineCap: .round,
+                                                   lineJoin: .round, dash: [4, 3]))
+                    LFLineShape(points: expenseShape)
+                        .trim(from: 0, to: progress)
+                        .stroke(palette.chartAccent,
+                                style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                    if let last = expenseShape.last {
+                        Circle()
+                            .fill(palette.chartAccent)
+                            .frame(width: 6, height: 6)
+                            .position(x: last.x * geo.size.width,
+                                      y: last.y * geo.size.height)
+                            .opacity(progress > 0.92 ? 1 : 0)
+                            .animation(reduceMotion ? nil : LieflatMotion.quarticOut(duration: 0.45), value: progress)
+                    }
+                    if let last = incomeShape.last {
+                        Circle()
+                            .fill(palette.data2)
+                            .frame(width: 5, height: 5)
+                            .position(x: last.x * geo.size.width,
+                                      y: last.y * geo.size.height)
+                            .opacity(progress > 0.92 ? 1 : 0)
+                            .animation(reduceMotion ? nil : LieflatMotion.quarticOut(duration: 0.45), value: progress)
+                    }
                 }
             }
         }
         .frame(height: height)
         .contentShape(Rectangle())
-        .onTapGesture { token += 1 }
-        .onAppear { run() }
-        .onChange(of: replay) { _ in run() }
-        .onChange(of: token) { _ in run() }
+        .lieflatViewportTrigger(isVisible: $isVisible)
+        .onChange(of: isVisible) { visible in
+            if visible {
+                run()
+            } else {
+                progress = 0
+            }
+        }
         .accessibilityLabel("收支趋势折线图")
     }
 
@@ -257,7 +262,7 @@ private struct LFLinePlot: View {
         }
         progress = 0
         DispatchQueue.main.async {
-            withAnimation(LieflatMotion.quarticOut(duration: 0.9)) {
+            withAnimation(LieflatMotion.quarticOut(duration: 1.6)) {
                 progress = 1
             }
         }
@@ -270,7 +275,6 @@ private struct LFColumnDatum: Identifiable {
     let label: String
     let value: Double
     let tint: Color
-    var peakLabel: String? = nil
 }
 
 /// 竖向短柱列：逐列自底向上生长（80–130ms stagger 范围取 25ms/列）。
@@ -279,11 +283,10 @@ private struct LFColumnsPlot: View {
     let palette: LieflatPalette
     let chartHeight: CGFloat
     let labelStride: Int
-    let replay: Int
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isVisible = false
     @State private var shown = false
-    @State private var token = 0
 
     private var maxValue: Double {
         max(data.map(\.value).max() ?? 0, 1)
@@ -301,27 +304,20 @@ private struct LFColumnsPlot: View {
                 ForEach(Array(data.enumerated()), id: \.element.id) { idx, item in
                     VStack(spacing: 4) {
                         ZStack(alignment: .bottom) {
-                            if let peak = item.peakLabel {
-                                Text(peak)
-                                    .font(LieflatFont.tick(8))
-                                    .foregroundStyle(palette.inkSecondary)
-                                    .lineLimit(1)
-                                    .position(x: 14, y: 6)
-                            }
                             RoundedRectangle(cornerRadius: 2, style: .continuous)
-                                .fill(item.tint)
+                                .fill(isVisible ? item.tint : palette.hairlineStrong.opacity(0.45))
                                 .frame(height: max(2, chartHeight * CGFloat(item.value / maxV)))
-                                .opacity(item.value > 0 ? 1 : 0.28)
-                                .scaleEffect(y: shown ? 1 : 0.001, anchor: .bottom)
+                                .opacity(isVisible ? (item.value > 0 ? 1 : 0.28) : 1)
+                                .scaleEffect(y: isVisible ? (shown ? 1 : 0.001) : 1, anchor: .bottom)
                                 .animation(
-                                    reduceMotion ? nil :
-                                        LieflatMotion.quarticOut(duration: 0.7)
-                                            .delay(Double(min(idx, 24)) * 0.03),
+                                    reduceMotion || !isVisible ? nil :
+                                        LieflatMotion.quarticOut(duration: 1.2)
+                                            .delay(Double(min(idx, 24)) * 0.055),
                                     value: shown
                                 )
                         }
                         .frame(height: chartHeight, alignment: .bottom)
-                        Text(showLabel(idx) ? item.label : " ")
+                        Text(isVisible && showLabel(idx) ? item.label : " ")
                             .font(LieflatFont.tick(8))
                             .foregroundStyle(palette.inkSecondary)
                             .lineLimit(1)
@@ -333,10 +329,14 @@ private struct LFColumnsPlot: View {
             }
         }
         .contentShape(Rectangle())
-        .onTapGesture { token += 1 }
-        .onAppear { run() }
-        .onChange(of: replay) { _ in run() }
-        .onChange(of: token) { _ in run() }
+        .lieflatViewportTrigger(isVisible: $isVisible)
+        .onChange(of: isVisible) { visible in
+            if visible {
+                run()
+            } else {
+                shown = false
+            }
+        }
     }
 
     private func run() {
@@ -346,7 +346,7 @@ private struct LFColumnsPlot: View {
         }
         shown = false
         DispatchQueue.main.async {
-            withAnimation(LieflatMotion.quarticOut(duration: 0.7)) {
+            withAnimation(LieflatMotion.quarticOut(duration: 1.2)) {
                 shown = true
             }
         }
@@ -367,11 +367,10 @@ private struct LFPairedColumnsPlot: View {
     let expenseTint: Color
     let palette: LieflatPalette
     let chartHeight: CGFloat
-    let replay: Int
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isVisible = false
     @State private var shown = false
-    @State private var token = 0
 
     private var maxValue: Double {
         max(max(data.map(\.income).max() ?? 0, data.map(\.expense).max() ?? 0), 1)
@@ -385,28 +384,28 @@ private struct LFPairedColumnsPlot: View {
                     VStack(spacing: 4) {
                         HStack(alignment: .bottom, spacing: 3) {
                             RoundedRectangle(cornerRadius: 2, style: .continuous)
-                                .fill(incomeTint)
+                                .fill(isVisible ? incomeTint : palette.hairlineStrong.opacity(0.45))
                                 .frame(height: max(2, chartHeight * CGFloat(item.income / maxV)))
-                                .scaleEffect(y: shown ? 1 : 0.001, anchor: .bottom)
+                                .scaleEffect(y: isVisible ? (shown ? 1 : 0.001) : 1, anchor: .bottom)
                                 .animation(
-                                    reduceMotion ? nil :
-                                        LieflatMotion.quarticOut(duration: 0.7)
-                                            .delay(Double(min(idx, 24)) * 0.04),
+                                    reduceMotion || !isVisible ? nil :
+                                        LieflatMotion.quarticOut(duration: 1.2)
+                                            .delay(Double(min(idx, 24)) * 0.07),
                                     value: shown
                                 )
                             RoundedRectangle(cornerRadius: 2, style: .continuous)
-                                .fill(expenseTint)
+                                .fill(isVisible ? expenseTint : palette.hairlineStrong.opacity(0.45))
                                 .frame(height: max(2, chartHeight * CGFloat(item.expense / maxV)))
-                                .scaleEffect(y: shown ? 1 : 0.001, anchor: .bottom)
+                                .scaleEffect(y: isVisible ? (shown ? 1 : 0.001) : 1, anchor: .bottom)
                                 .animation(
-                                    reduceMotion ? nil :
-                                        LieflatMotion.quarticOut(duration: 0.7)
-                                            .delay(Double(min(idx, 24)) * 0.04 + 0.04),
+                                    reduceMotion || !isVisible ? nil :
+                                        LieflatMotion.quarticOut(duration: 1.2)
+                                            .delay(Double(min(idx, 24)) * 0.07 + 0.07),
                                     value: shown
                                 )
                         }
                         .frame(height: chartHeight, alignment: .bottom)
-                        Text(item.label)
+                        Text(isVisible ? item.label : " ")
                             .font(LieflatFont.tick(8))
                             .foregroundStyle(palette.inkSecondary)
                             .lineLimit(1)
@@ -417,10 +416,14 @@ private struct LFPairedColumnsPlot: View {
             }
         }
         .contentShape(Rectangle())
-        .onTapGesture { token += 1 }
-        .onAppear { run() }
-        .onChange(of: replay) { _ in run() }
-        .onChange(of: token) { _ in run() }
+        .lieflatViewportTrigger(isVisible: $isVisible)
+        .onChange(of: isVisible) { visible in
+            if visible {
+                run()
+            } else {
+                shown = false
+            }
+        }
     }
 
     private func run() {
@@ -430,7 +433,7 @@ private struct LFPairedColumnsPlot: View {
         }
         shown = false
         DispatchQueue.main.async {
-            withAnimation(LieflatMotion.quarticOut(duration: 0.7)) {
+            withAnimation(LieflatMotion.quarticOut(duration: 1.2)) {
                 shown = true
             }
         }
@@ -445,6 +448,7 @@ private struct LFProgressTrack: View {
     var height: CGFloat = 3
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isVisible = false
     @State private var shown = false
 
     var body: some View {
@@ -453,18 +457,23 @@ private struct LFProgressTrack: View {
                 Capsule().fill(palette.hairline)
                 Capsule()
                     .fill(tint)
-                    .frame(width: geo.size.width * CGFloat(min(max(fraction, 0), 1)) * (shown ? 1 : 0))
+                    .frame(width: geo.size.width * CGFloat(min(max(fraction, 0), 1)) * (isVisible && shown ? 1 : 0))
             }
         }
         .frame(height: height)
-        .onAppear {
-            guard !reduceMotion else {
-                shown = true
-                return
-            }
-            shown = false
-            DispatchQueue.main.async {
-                withAnimation(LieflatMotion.quarticOut(duration: 0.6)) { shown = true }
+        .lieflatViewportTrigger(isVisible: $isVisible)
+        .onChange(of: isVisible) { visible in
+            if visible {
+                guard !reduceMotion else {
+                    shown = true
+                    return
+                }
+                shown = false
+                DispatchQueue.main.async {
+                    withAnimation(LieflatMotion.quarticOut(duration: 1.0)) { shown = true }
+                }
+            } else {
+                shown = false
             }
         }
     }
@@ -482,7 +491,7 @@ private struct LFCategoryChips: View {
                 ForEach(slices) { slice in
                     let isSel = slice.id == selectedId
                     Button {
-                        withAnimation(LieflatMotion.quarticOut(duration: 0.28)) {
+                        withAnimation(LieflatMotion.quarticOut(duration: 0.36)) {
                             selectedId = slice.id
                         }
                     } label: {
@@ -600,7 +609,6 @@ private func lfCategorySlice(from stats: StatsCategorySlice,
 
 struct LieflatMonthOverviewView: View {
     @StateObject private var vm: StatsViewModel
-    @State private var replay = 0
 
     init(month: YearMonth = .current) {
         _vm = StateObject(wrappedValue: StatsViewModel(month: month))
@@ -612,7 +620,7 @@ struct LieflatMonthOverviewView: View {
         VStack(spacing: 0) {
             LFReportHeader(eyebrow: "MONTHLY OVERVIEW · 本月总览",
                            title: "本月总览",
-                           subtitle: "\(StatsFormat.ymSubtitle(vm.month)) · 轻触图表可重播")
+                           subtitle: StatsFormat.ymSubtitle(vm.month))
             ScrollView {
                 VStack(spacing: 12) {
                     if vm.hasAnyData {
@@ -654,8 +662,7 @@ struct LieflatMonthOverviewView: View {
                                color: p.ink,
                                prefix: neg ? "-¥" : "+¥",
                                decimals: LFReportFormat.decimals(net),
-                               duration: 0.9,
-                               replay: replay)
+                               duration: 1.4)
                 LFMetricStrip(items: [
                     LFMetricItem(id: "income", label: "收入", value: LFReportFormat.yuan(vm.monthlyIncome)),
                     LFMetricItem(id: "expense", label: "支出", value: LFReportFormat.yuan(vm.monthlyExpense)),
@@ -697,8 +704,7 @@ struct LieflatMonthOverviewView: View {
         return LieflatChartCard(eyebrow: "CALENDAR HEAT · 每日支出",
                                 title: "\(vm.month.month) 月热度",
                                 subtitle: "一格 = 一天 · 越深支出越高",
-                                palette: cardPalette,
-                                replayAction: { replay += 1 }) {
+                                palette: cardPalette) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 0) {
                     ForEach(weekdayLabels, id: \.self) { label in
@@ -708,7 +714,7 @@ struct LieflatMonthOverviewView: View {
                             .frame(maxWidth: .infinity)
                     }
                 }
-                LieflatHeatGrid(cells: heatCells, palette: cardPalette, replay: replay)
+                LieflatHeatGrid(cells: heatCells, palette: cardPalette)
             }
         }
         .id("heat-\(vm.month.idString)-\(vm.dailyExpenseInMonth.map { "\($0.id):\($0.expense)" }.joined())")
@@ -724,16 +730,14 @@ struct LieflatMonthOverviewView: View {
         return LieflatChartCard(eyebrow: "TICK DONUT · 分类构成",
                                 title: "钱花在哪些分类",
                                 subtitle: "一个刻度 = 1 格占比 · 明度即数值",
-                                palette: cardPalette,
-                                replayAction: { replay += 1 }) {
+                                palette: cardPalette) {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 14) {
                     Spacer(minLength: 0)
                     LieflatTickRing(slices: slices,
                                     centerValue: "\(pct)%",
                                     centerLabel: "\(top?.name ?? "—") · 占比第一",
-                                    palette: cardPalette,
-                                    replay: replay)
+                                    palette: cardPalette)
                     Spacer(minLength: 0)
                 }
                 LieflatChartLegend(slices: slices, palette: cardPalette)
@@ -836,7 +840,6 @@ struct LieflatMonthOverviewView: View {
 struct LieflatTrendReportView: View {
     @StateObject private var vm: StatsViewModel
     @State private var range: Int = 30
-    @State private var replay = 0
 
     init(month: YearMonth = .current) {
         _vm = StateObject(wrappedValue: StatsViewModel(month: month))
@@ -902,7 +905,7 @@ struct LieflatTrendReportView: View {
             ForEach([(30, "近 30 天"), (90, "近 90 天"), (180, "近 180 天")], id: \.0) { item in
                 let isSel = item.0 == range
                 Button {
-                    withAnimation(LieflatMotion.quarticOut(duration: 0.28)) {
+                    withAnimation(LieflatMotion.quarticOut(duration: 0.36)) {
                         range = item.0
                     }
                 } label: {
@@ -926,9 +929,8 @@ struct LieflatTrendReportView: View {
         let avg = points.isEmpty ? 0 : totalExpense / Decimal(points.count)
         return LieflatChartCard(eyebrow: "HAIRLINE TREND · 每日收支",
                                 title: range == 180 ? "近半年 · 每天" : (range == 90 ? "近三个月 · 每天" : "近一个月 · 每天"),
-                                subtitle: "实线 = 支出 · 虚线 = 收入 · 点按重播",
-                                palette: cardPalette,
-                                replayAction: { replay += 1 }) {
+                                subtitle: "实线 = 支出 · 虚线 = 收入 · 发丝线描轨迹",
+                                palette: cardPalette) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 14) {
                     legendDot(color: cardPalette.chartAccent, text: "支出")
@@ -939,7 +941,7 @@ struct LieflatTrendReportView: View {
                         .foregroundStyle(cardPalette.inkTertiary)
                 }
                 LFLinePlot(income: incomes, expense: expenses,
-                           palette: cardPalette, height: 176, replay: replay)
+                           palette: cardPalette, height: 176)
                     .id("trend-\(range)-\(points.count)-\(totalExpense)-\(totalIncome)")
                 HStack {
                     ForEach(axisLabels, id: \.self) { label in
@@ -998,7 +1000,6 @@ struct LieflatTrendReportView: View {
 
 struct LieflatHourlyReportView: View {
     @StateObject private var vm: StatsViewModel
-    @State private var replay = 0
 
     init(month: YearMonth = .current) {
         _vm = StateObject(wrappedValue: StatsViewModel(month: month))
@@ -1051,19 +1052,16 @@ struct LieflatHourlyReportView: View {
             return LFColumnDatum(id: "h\(slice.hour)",
                                  label: "\(slice.hour)",
                                  value: v,
-                                 tint: isPeak ? cardPalette.rampColor(0) : cardPalette.rampColor(2),
-                                 peakLabel: isPeak ? "¥\(StatsFormat.decimalGrouped(slice.amount))" : nil)
+                                 tint: isPeak ? cardPalette.rampColor(0) : cardPalette.rampColor(2))
         }
         return LieflatChartCard(eyebrow: "24H DISTRIBUTION · 每小时支出",
                                 title: "24 小时刻度",
                                 subtitle: "柱高 = 该时段支出 · 最深一列是峰值",
-                                palette: cardPalette,
-                                replayAction: { replay += 1 }) {
+                                palette: cardPalette) {
             LFColumnsPlot(data: data,
                           palette: cardPalette,
                           chartHeight: 152,
-                          labelStride: 6,
-                          replay: replay)
+                          labelStride: 6)
                 .id("hourly-\(vm.month.idString)-\(data.map { "\($0.value)" }.joined(separator: ","))")
         }
     }
@@ -1148,7 +1146,6 @@ struct LieflatHourlyReportView: View {
 
 struct LieflatYearReportView: View {
     @StateObject private var vm: StatsViewModel
-    @State private var replay = 0
 
     init(month: YearMonth = .current) {
         _vm = StateObject(wrappedValue: StatsViewModel(month: month))
@@ -1215,8 +1212,7 @@ struct LieflatYearReportView: View {
                                color: p.ink,
                                prefix: net < 0 ? "-¥" : "+¥",
                                decimals: LFReportFormat.decimals(net),
-                               duration: 0.9,
-                               replay: replay)
+                               duration: 1.4)
                 LFMetricStrip(items: [
                     LFMetricItem(id: "income", label: "年度收入", value: LFReportFormat.yuan(totalIncome)),
                     LFMetricItem(id: "expense", label: "年度支出", value: LFReportFormat.yuan(totalExpense)),
@@ -1237,8 +1233,7 @@ struct LieflatYearReportView: View {
         return LieflatChartCard(eyebrow: "PAIRED COLUMNS · 月度对比",
                                 title: "每月收入与支出",
                                 subtitle: "每组左 = 收入 · 右 = 支出 · 单位 ¥",
-                                palette: cardPalette,
-                                replayAction: { replay += 1 }) {
+                                palette: cardPalette) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 14) {
                     legendDot(color: cardPalette.rampColor(2), text: "收入")
@@ -1249,8 +1244,7 @@ struct LieflatYearReportView: View {
                                     incomeTint: cardPalette.rampColor(2),
                                     expenseTint: cardPalette.chartAccent,
                                     palette: cardPalette,
-                                    chartHeight: 156,
-                                    replay: replay)
+                                    chartHeight: 156)
                     .id("year-\(data.map { "\($0.income)/\($0.expense)" }.joined(separator: ","))")
                 HStack {
                     Text("1")
@@ -1319,7 +1313,6 @@ struct LieflatYearReportView: View {
 
 struct LieflatBudgetReportView: View {
     @StateObject private var vm: StatsViewModel
-    @State private var replay = 0
     @State private var showSettings = false
 
     @AppStorage("stats.budget.custom.totalAmount") private var customTotalAmountStr: String = ""
@@ -1471,16 +1464,14 @@ struct LieflatBudgetReportView: View {
                                 subtitle: customTotalForCurrentMonth != nil
                                     ? "自定义总预算 · 刻度逐格点亮"
                                     : "启发式预算 · 刻度逐格点亮",
-                                palette: cardPalette,
-                                replayAction: { replay += 1 }) {
+                                palette: cardPalette) {
             VStack(spacing: 12) {
                 Spacer(minLength: 0)
                 LieflatGaugeArc(fraction: cappedPct,
                                 valueText: pctText,
                                 label: "预算已用",
                                 detail: "\(LFReportFormat.yuan(vm.monthlyExpense)) / \(LFReportFormat.yuan(totalBudget))",
-                                palette: cardPalette,
-                                replay: replay)
+                                palette: cardPalette)
                 Spacer(minLength: 0)
                 if totalPct > 1 {
                     HStack(spacing: 6) {
@@ -1666,7 +1657,6 @@ struct LieflatCategoryReportView: View {
     let preferredCategoryId: String?
     @StateObject private var vm: StatsViewModel
     @State private var selectedId: String? = nil
-    @State private var replay = 0
 
     init(preferredCategoryId: String? = nil, month: YearMonth = .current) {
         self.preferredCategoryId = preferredCategoryId
@@ -1799,8 +1789,7 @@ struct LieflatCategoryReportView: View {
                                        color: cardPalette.ink,
                                        prefix: "¥",
                                        decimals: LFReportFormat.decimals(selected.amount),
-                                       duration: 0.9,
-                                       replay: replay)
+                                       duration: 1.4)
                     }
                     LFMetricStrip(items: [
                         LFMetricItem(id: "count", label: "笔数", value: "\(monthRecords.count)"),
@@ -1832,13 +1821,11 @@ struct LieflatCategoryReportView: View {
         return LieflatChartCard(eyebrow: "6-MONTH TRACE · 近 6 个月",
                                 title: "\(selectedSlice?.name ?? "分类") · 近 6 个月",
                                 subtitle: "每根刻度 = 一个月的支出",
-                                palette: cardPalette,
-                                replayAction: { replay += 1 }) {
+                                palette: cardPalette) {
             LFColumnsPlot(data: data,
                           palette: cardPalette,
                           chartHeight: 132,
-                          labelStride: 1,
-                          replay: replay)
+                          labelStride: 1)
                 .id("cat-trend-\(selectedSlice?.id ?? "")-\(data.map { "\($0.value)" }.joined(separator: ","))")
         }
         .padding(.horizontal, 18)
@@ -1877,7 +1864,6 @@ struct LieflatCategoryReportView: View {
 
 struct LieflatBillGroupView: View {
     @StateObject private var vm: StatsViewModel
-    @State private var replay = 0
 
     init(month: YearMonth = .current) {
         _vm = StateObject(wrappedValue: StatsViewModel(month: month))
@@ -1922,11 +1908,9 @@ struct LieflatBillGroupView: View {
         return LieflatChartCard(eyebrow: "RANK TICKS · 分组排行",
                                 title: "支出落在哪些分组",
                                 subtitle: "一行一组 · 刻度从左往右读",
-                                palette: cardPalette,
-                                replayAction: { replay += 1 }) {
+                                palette: cardPalette) {
             LieflatRankTicks(items: Array(items),
-                             palette: cardPalette,
-                             replay: replay)
+                             palette: cardPalette)
                 .id("groups-rank-\(items.map { "\($0.id):\($0.value)" }.joined(separator: ","))")
         }
     }
@@ -1977,7 +1961,6 @@ struct LieflatBillGroupView: View {
 struct LieflatBillGroupDetailView: View {
     let billGroupId: String
     @StateObject private var vm: StatsViewModel
-    @State private var replay = 0
 
     init(billGroupId: String, month: YearMonth) {
         self.billGroupId = billGroupId
@@ -2062,16 +2045,14 @@ struct LieflatBillGroupDetailView: View {
         return LieflatChartCard(eyebrow: "TICK DONUT · 分类构成",
                                 title: "钱花在哪些分类",
                                 subtitle: "一个刻度 = 1 格占比 · 明度即数值",
-                                palette: cardPalette,
-                                replayAction: { replay += 1 }) {
+                                palette: cardPalette) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 14) {
                     Spacer(minLength: 0)
                     LieflatTickRing(slices: slices,
                                     centerValue: "\(pct)%",
                                     centerLabel: "\(top?.name ?? "—") · 占比第一",
-                                    palette: cardPalette,
-                                    replay: replay)
+                                    palette: cardPalette)
                     Spacer(minLength: 0)
                 }
                 VStack(spacing: 0) {

@@ -341,24 +341,24 @@ enum LieflatFont {
 
 enum LieflatMotion {
     /// Lieflat 统一曲线：quarticOut（快进快停、不回弹）
-    static let quarticOut = Animation.timingCurve(0.25, 1.0, 0.5, 1.0)
+    static let quarticOut = Animation.timingCurve(0.25, 1.0, 0.5, 1.0, duration: 0.55)
 
     static func quarticOut(duration: Double) -> Animation {
         .timingCurve(0.25, 1.0, 0.5, 1.0, duration: duration)
     }
 
     /// 整屏入场
-    static func reveal(_ reduceMotion: Bool, delay: Double = 0, duration: Double = 0.5) -> Animation? {
+    static func reveal(_ reduceMotion: Bool, delay: Double = 0, duration: Double = 0.75) -> Animation? {
         reduceMotion ? nil : quarticOut(duration: duration).delay(delay)
     }
 
     /// 点阵 / 列表 stagger：默认 12ms，上限防止长列表拖沓
-    static func staggerDelay(_ index: Int, step: Double = 0.012, max: Int = 24) -> Double {
+    static func staggerDelay(_ index: Int, step: Double = 0.02, max: Int = 24) -> Double {
         Double(min(index, max)) * step
     }
 
     /// 条形 stagger：80–130ms
-    static func barDelay(_ index: Int, step: Double = 0.1) -> Double {
+    static func barDelay(_ index: Int, step: Double = 0.14) -> Double {
         Double(index) * step
     }
 }

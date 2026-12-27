@@ -5,7 +5,7 @@
 // 规则来源：~/.claude/skills/lieflat-charts
 // - 统计首页 = 一页编辑读本：刊头、大数字、刻度环 / 发丝折线 / 砌砖柱 /
 //   仪表弧 / 日历热力 / 排行刻度，全部为自绘组件
-// - 动效：进入逐格退让、quarticOut 快进快停；点击图表可重播；
+// - 动效：逐格退让、quarticOut 缓入缓出；每次滚动进入视口时重播；
 //   accessibilityReduceMotion 下直接终态
 // - 四套色彩体系（灰黑 / 青瓷蓝 / 椰林绿 / 编辑部红）共用这一套版式
 
@@ -15,7 +15,6 @@ struct LieflatStatsHubView: View {
     @StateObject private var vm = StatsViewModel()
     @State private var navPath: NavigationPath = NavigationPath()
     @State private var showMonthPicker = false
-    @State private var replayAll = 0
     @EnvironmentObject private var tabBarVisibility: TabBarVisibility
 
     @AppStorage("stats.budget.custom.totalAmount") private var customTotalAmountStr: String = ""
@@ -78,6 +77,11 @@ struct LieflatStatsHubView: View {
                                 navPath.append(CategoryDetailTarget(categoryId: cid))
                             }
                         }
+                        if ProcessInfo.processInfo.environment["COINFLOW_OPEN_MONTH_PICKER"] == "1" {
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) {
+                                showMonthPicker = true
+                            }
+                        }
                         #endif
                     }
                 }
@@ -108,10 +112,9 @@ struct LieflatStatsHubView: View {
             .sheet(isPresented: $showMonthPicker) {
                 StatsMonthPickerSheet(selected: vm.month) { picked in
                     vm.month = picked
-                    replayAll += 1
                 }
-                .presentationDetents([.height(440)])
-                .presentationDragIndicator(.visible)
+                .presentationDetents([.height(380)])
+                .presentationDragIndicator(.hidden)
             }
         }
     }
@@ -159,27 +162,15 @@ struct LieflatStatsHubView: View {
         let isNeg = net < 0
         let sign = isNeg ? "−" : "+"
         return VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text("本月净增")
-                    .font(LieflatFont.micro(11))
-                    .foregroundStyle(palette.inkTertiary)
-                Spacer()
-                Button {
-                    replayAll += 1
-                } label: {
-                    Text("重播图表 ↻")
-                        .font(LieflatFont.micro(10))
-                        .foregroundStyle(palette.inkSecondary)
-                }
-                .buttonStyle(.plain)
-            }
+            Text("本月净增")
+                .font(LieflatFont.micro(11))
+                .foregroundStyle(palette.inkTertiary)
             LieflatCountUp(value: abs(net),
                            fontSize: 42,
                            weight: .bold,
                            color: palette.ink,
                            prefix: sign + "¥",
-                           duration: 0.9,
-                           replay: replayAll)
+                           duration: 1.4)
                 .amountAutoFit(base: 42, scaleFloor: 0.45)
             HStack(alignment: .top, spacing: 0) {
                 summaryMetric("收入", "¥" + AmountFormatter.display(vm.monthlyIncome))
@@ -189,7 +180,7 @@ struct LieflatStatsHubView: View {
                 summaryMetric("笔数", "\(vm.monthlyCount)")
             }
             .padding(.top, 2)
-            Text("轻触任意图表可重播动效 · 发丝线分卡、无阴影无渐变")
+            Text("发丝线分卡 · 无阴影无渐变")
                 .font(LieflatFont.micro(10))
                 .foregroundStyle(palette.inkTertiary)
         }
@@ -290,8 +281,7 @@ struct LieflatStatsHubView: View {
                     LieflatTickRing(slices: slices,
                                     centerValue: "\(pct)%",
                                     centerLabel: "\(top?.name ?? "—") · 占比第一",
-                                    palette: cardPalette,
-                                    replay: replayAll)
+                                    palette: cardPalette)
                     Spacer()
                 }
                 LieflatChartLegend(slices: slices, palette: cardPalette)
@@ -317,7 +307,7 @@ struct LieflatStatsHubView: View {
         }()
         return LieflatChartCard(eyebrow: "HAIRLINE TREND · 日支出趋势",
                                 title: "这个月每天的支出",
-                                subtitle: "一条发丝线 = 一天 · 点按折线重播",
+                                subtitle: "一条发丝线 = 一天 · 点的高度即支出",
                                 palette: cardPalette) {
             if points.count > 1 {
                 VStack(spacing: 8) {
@@ -325,8 +315,7 @@ struct LieflatStatsHubView: View {
                                      xLabels: labels,
                                      average: avg,
                                      averageLabel: avg.map { "日均 ¥" + LieflatNumber.integer($0) },
-                                     palette: cardPalette,
-                                     replay: replayAll)
+                                     palette: cardPalette)
                     HStack {
                         Text("最高 \(days == 0 ? "—" : "¥" + LieflatNumber.integer(values.max() ?? 0))")
                         Spacer()
@@ -357,8 +346,7 @@ struct LieflatStatsHubView: View {
                 chartEmpty("暂无分类支出")
             } else {
                 LieflatRungBars(items: items,
-                                palette: cardPalette,
-                                replay: replayAll)
+                                palette: cardPalette)
                     .frame(maxWidth: .infinity)
             }
         }
@@ -419,8 +407,7 @@ struct LieflatStatsHubView: View {
                                 valueText: "\(pct)",
                                 label: "预算已用",
                                 detail: detail,
-                                palette: cardPalette,
-                                replay: replayAll)
+                                palette: cardPalette)
             }
             .frame(maxWidth: .infinity)
         }
@@ -464,7 +451,7 @@ struct LieflatStatsHubView: View {
                             .frame(maxWidth: .infinity)
                     }
                 }
-                LieflatHeatGrid(cells: heatCells, palette: cardPalette, replay: replayAll)
+                LieflatHeatGrid(cells: heatCells, palette: cardPalette)
             }
         }
     }
@@ -483,7 +470,7 @@ struct LieflatStatsHubView: View {
             if items.isEmpty {
                 chartEmpty("暂无分类排行")
             } else {
-                LieflatRankTicks(items: Array(items), palette: cardPalette, replay: replayAll)
+                LieflatRankTicks(items: Array(items), palette: cardPalette)
             }
         }
     }
@@ -500,54 +487,199 @@ struct LieflatStatsHubView: View {
     private var moreReportsCard: some View {
         LieflatChartCard(eyebrow: "MORE REPORTS · 深入查看",
                          title: "更多分析",
-                         subtitle: "沿用同一套数据与统计口径",
+                         trailing: "7 份报告",
+                         subtitle: "七份报告分成三组 · 点按进入",
                          palette: palette) {
-            VStack(spacing: 0) {
-                reportRow(.main, "本月总览", "MONTHLY")
-                reportDivider
-                reportRow(.trend, "收支趋势", "TREND")
-                reportDivider
-                reportRow(.category, "分类明细", "CATEGORY")
-                reportDivider
-                reportRow(.hourly, "时段分布", "HOURLY")
-                reportDivider
-                reportRow(.year, "年度对比", "YEAR")
-                reportDivider
-                reportRow(.budget, "预算管理", "BUDGET")
-                reportDivider
-                reportRow(.billGroup, "分账分析", "BILL GROUP")
+            VStack(alignment: .leading, spacing: 13) {
+                reportFeatureTile(.main,
+                                  title: "本月总览",
+                                  subtitle: "净增 · 日历热力 · 分类构成",
+                                  icon: .stats)
+                reportGroup(label: "分析", english: "ANALYZE") {
+                    LazyVGrid(columns: [
+                        GridItem(.flexible(), spacing: 8),
+                        GridItem(.flexible(), spacing: 8)
+                    ], spacing: 8) {
+                        reportMiniTile(.trend,
+                                       title: "收支趋势",
+                                       subtitle: "近 30 天",
+                                       icon: .pulse)
+                        reportMiniTile(.category,
+                                       title: "分类明细",
+                                       subtitle: "单分类下钻",
+                                       icon: .folder)
+                        reportMiniTile(.hourly,
+                                       title: "时段分布",
+                                       subtitle: "24 小时刻度",
+                                       icon: .clock)
+                        reportMiniTile(.year,
+                                       title: "年度对比",
+                                       subtitle: "12 个月并排",
+                                       icon: .doc)
+                    }
+                }
+                reportGroup(label: "管理", english: "MANAGE") {
+                    HStack(spacing: 8) {
+                        reportStripTile(.budget,
+                                        title: "预算管理",
+                                        icon: .wallet)
+                        reportStripTile(.billGroup,
+                                        title: "分账分析",
+                                        icon: .transfer)
+                    }
+                }
             }
         }
     }
 
-    private var reportDivider: some View {
-        Rectangle()
-            .fill(palette.hairline)
-            .frame(height: 1)
+    private func reportGroup<Content: View>(label: String,
+                                            english: String,
+                                            @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 7) {
+                Text(label)
+                    .font(LieflatFont.eyebrow(8))
+                    .tracking(1.1)
+                    .foregroundStyle(palette.inkTertiary)
+                Text(english)
+                    .font(LieflatFont.eyebrow(8))
+                    .tracking(1.25)
+                    .foregroundStyle(palette.inkFaint)
+                Rectangle()
+                    .fill(palette.hairline)
+                    .frame(height: 1)
+            }
+            content()
+        }
     }
 
-    private func reportRow(_ dest: StatsAnalysisDestination, _ title: String, _ code: String) -> some View {
+    /// 更多分析 · 总览主推横向入口
+    private func reportFeatureTile(_ dest: StatsAnalysisDestination,
+                                   title: String,
+                                   subtitle: String,
+                                   icon: LieflatIconName) -> some View {
         NavigationLink(value: dest) {
             HStack(spacing: 10) {
-                Text(title)
-                    .font(LieflatFont.body(14))
-                    .foregroundStyle(palette.ink)
-                Spacer()
-                Text(code)
-                    .font(LieflatFont.tick(9))
-                    .tracking(0.6)
-                    .foregroundStyle(palette.inkTertiary)
-                LieflatIcon(name: .add,
-                            size: 13,
-                            color: palette.inkSecondary,
-                            hairColor: palette.glyphHair,
-                            slotColor: palette.bg)
-                    .rotationEffect(.degrees(45))
+                ZStack {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(palette.chipFill)
+                    LieflatIcon(name: icon,
+                                size: 16,
+                                color: palette.ink,
+                                hairColor: palette.inkTertiary,
+                                slotColor: palette.chipFill)
+                }
+                .frame(width: 33, height: 33)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(LieflatFont.headline(13.5))
+                        .foregroundStyle(palette.ink)
+                        .lineLimit(1)
+                    Text(subtitle)
+                        .font(LieflatFont.small(9.5))
+                        .foregroundStyle(palette.inkTertiary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+                Spacer(minLength: 8)
+                reportChevronBadge(size: 28,
+                                   stroke: palette.hairlineStrong,
+                                   iconColor: palette.ink)
             }
-            .padding(.vertical, 12)
-            .contentShape(Rectangle())
+            .padding(.horizontal, 11)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(LieflatReportEntryButtonStyle(palette: palette, cornerRadius: 15))
+        .accessibilityLabel("\(title)，\(subtitle)")
+    }
+
+    /// 更多分析 · 分析组 2×2 入口
+    private func reportMiniTile(_ dest: StatsAnalysisDestination,
+                                title: String,
+                                subtitle: String,
+                                icon: LieflatIconName) -> some View {
+        NavigationLink(value: dest) {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .center, spacing: 4) {
+                    LieflatIcon(name: icon,
+                                size: 16,
+                                color: palette.ink,
+                                hairColor: palette.inkTertiary,
+                                slotColor: palette.card)
+                    Spacer(minLength: 4)
+                    reportChevronBadge(size: 20,
+                                       stroke: palette.hairline,
+                                       iconColor: palette.inkSecondary)
+                }
+                Spacer().frame(height: 7)
+                Text(title)
+                    .font(LieflatFont.headline(12.5))
+                    .foregroundStyle(palette.ink)
+                    .lineLimit(1)
+                Text(subtitle)
+                    .font(LieflatFont.small(9))
+                    .foregroundStyle(palette.inkTertiary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                    .padding(.top, 2)
+            }
+            .padding(.horizontal, 10)
+            .padding(.top, 9)
+            .padding(.bottom, 10)
+            .frame(maxWidth: .infinity, minHeight: 77, alignment: .topLeading)
+            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .buttonStyle(LieflatReportEntryButtonStyle(palette: palette, cornerRadius: 14))
+        .accessibilityLabel("\(title)，\(subtitle)")
+    }
+
+    /// 更多分析 · 管理组双列条状入口
+    private func reportStripTile(_ dest: StatsAnalysisDestination,
+                                 title: String,
+                                 icon: LieflatIconName) -> some View {
+        NavigationLink(value: dest) {
+            HStack(spacing: 7) {
+                LieflatIcon(name: icon,
+                            size: 15,
+                            color: palette.ink,
+                            hairColor: palette.inkTertiary,
+                            slotColor: palette.card)
+                Text(title)
+                    .font(LieflatFont.headline(12))
+                    .foregroundStyle(palette.ink)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                LieflatIcon(name: .chevron,
+                            size: 9,
+                            color: palette.inkFaint,
+                            hairColor: palette.inkFaint,
+                            slotColor: palette.card)
+            }
+            .padding(.horizontal, 10)
+            .frame(maxWidth: .infinity, minHeight: 42, alignment: .leading)
+            .contentShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+        }
+        .buttonStyle(LieflatReportEntryButtonStyle(palette: palette, cornerRadius: 13))
+        .accessibilityLabel("\(title)")
+    }
+
+    private func reportChevronBadge(size: CGFloat,
+                                    stroke: Color,
+                                    iconColor: Color) -> some View {
+        ZStack {
+            Circle()
+                .fill(palette.card)
+            Circle()
+                .strokeBorder(stroke, lineWidth: 1)
+            LieflatIcon(name: .chevron,
+                        size: size * 0.36,
+                        color: iconColor,
+                        hairColor: palette.inkTertiary,
+                        slotColor: palette.card)
+        }
+        .frame(width: size, height: size)
     }
 
     // MARK: - Routing
@@ -567,5 +699,30 @@ struct LieflatStatsHubView: View {
         case .summary:   BillsSummaryListView(showsTestSection: false)
         case .billGroup: LieflatBillGroupView(month: vm.month)
         }
+    }
+}
+
+/// 更多分析入口按压样式：发丝描边变实 + 轻底 + 轻微内收（quarticOut，无弹跳）
+private struct LieflatReportEntryButtonStyle: ButtonStyle {
+    let palette: LieflatPalette
+    let cornerRadius: CGFloat
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .fill(configuration.isPressed ? palette.chipFill : palette.card)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .strokeBorder(configuration.isPressed ? palette.ink.opacity(0.55) : palette.hairline,
+                                  lineWidth: 1)
+            )
+            .scaleEffect(configuration.isPressed ? 0.975 : 1.0)
+            .animation(Motion.respect(LieflatMotion.quarticOut(duration: 0.24)),
+                       value: configuration.isPressed)
+            .onChange(of: configuration.isPressed) { pressed in
+                if pressed { Haptics.tap() }
+            }
     }
 }

@@ -10,11 +10,11 @@ import SwiftUI
 
 enum LieflatIconName: String, CaseIterable {
     // 导航
-    case home, records, aa, stats, me
+    case home, records, ai, aa, stats, me
     // 分类
     case food, transport, shopping, housing, fun, medical, edu, salary, transfer, other
     // 操作
-    case add, search, camera, mic, filter, export
+    case add, send, search, camera, mic, filter, export
     // 品牌
     case brand
     // 设置与通用界面
@@ -24,6 +24,7 @@ enum LieflatIconName: String, CaseIterable {
         switch tab {
         case .home:    return .home
         case .records: return .records
+        case .ai:      return .ai
         case .aaSplit: return .aa
         case .stats:   return .stats
         case .me:      return .me
@@ -355,6 +356,14 @@ enum LieflatIconData {
         ]
         map[.pulse] = [
             strokePath("M3.2 12.4h3.9l2.1-5.4 4.2 10.4 2.1-5h5.3", width: 2)
+        ]
+        map[.ai] = [
+            fillPath("M10.4 3.2 12 8.2l5 1.6-5 1.6-1.6 5-1.6-5-5-1.6 5-1.6 1.6-5Z"),
+            fillPath("M18.2 13.6 19 16l2.4.8-2.4.8-.8 2.4-.8-2.4-2.4-.8 2.4-.8.8-2.4Z", role: .hair)
+        ]
+        map[.send] = [
+            strokePath("M4 11.4 20.2 4l-6.4 16.2-2.9-6.8L4 11.4Z", width: 1.8),
+            strokePath("M10.9 13.4 20.2 4", width: 2)
         ]
         return map
     }

@@ -30,6 +30,7 @@ struct BillImportResult {
     let duplicateCount: Int
     let parseErrors: [ParseError]
     let totalRowCount: Int  // total rows before filtering
+    let skippedCount: Int   // rows skipped by rule (closed / non-refund "不计收支" / zero amount)
 }
 
 /// Progress reported during parsing.
@@ -56,12 +57,17 @@ enum BillImportParser {
         switch platform {
         case .alipay:
             let data = try Data(contentsOf: url)
-            let text = try decodeCSV(data: data)
-            let lines = text.components(separatedBy: "\n")
-            let (headerIdx, _) = try headerInfo(for: .alipay, lines: lines)
-            let headers = splitCSVLine(lines[headerIdx].trimmingCharacters(in: .whitespacesAndNewlines))
-            return parseCSVRows(lines: lines, headers: headers, dataStart: headerIdx + 1,
-                                platform: .alipay, existingRecords: existingRecords, onProgress: onProgress)
+            let text = try decodeCSV(data: data).replacingOccurrences(of: "\u{FEFF}", with: "")
+            let records = parseCSVRecords(text)
+            guard let headerIdx = records.firstIndex(where: { isAlipayHeader($0.fields) }) else {
+                throw ParseError(line: 0, message: "未找到支付宝账单表头行（缺少「交易时间/记录时间」与「收/支/收支类型」列）")
+            }
+            let headers = records[headerIdx].fields.map(normalizeField)
+            let dataRecords = records[(headerIdx + 1)...].filter { record in
+                !record.fields.allSatisfy { normalizeField($0).isEmpty }
+            }
+            return parseAlipayRecords(Array(dataRecords), headers: headers,
+                                      existingRecords: existingRecords, onProgress: onProgress)
 
         case .wechat:
             let xlsx = try XLSXParser.parse(url: url)
@@ -86,47 +92,125 @@ enum BillImportParser {
 
             return BillImportResult(platform: .wechat, bills: bills,
                                     duplicateCount: dupCount, parseErrors: errors,
-                                    totalRowCount: xlsx.totalSheetRows)
+                                    totalRowCount: xlsx.totalSheetRows, skippedCount: 0)
         }
     }
 
     // MARK: - CSV Row Iteration
 
-    private static func parseCSVRows(lines: [String], headers: [String], dataStart: Int,
-                                      platform: ImportPlatform, existingRecords: [Record],
-                                      onProgress: ParseProgressCallback? = nil) -> BillImportResult {
+    private struct CSVRecord {
+        let fields: [String]
+        let line: Int
+    }
+
+    private static func parseAlipayRecords(_ records: [CSVRecord], headers: [String],
+                                            existingRecords: [Record],
+                                            onProgress: ParseProgressCallback? = nil) -> BillImportResult {
         var bills: [ImportedBill] = []
         var errors: [ParseError] = []
         var dupCount = 0
-        let totalRows = lines.count - dataStart
+        var skippedCount = 0
+        let totalRows = records.count
+        let requiredCount = (headers.lastIndex { !$0.isEmpty } ?? 0) + 1
         var processedRowCount = 0
 
-        for i in dataStart..<lines.count {
-            let line = lines[i].trimmingCharacters(in: .whitespacesAndNewlines)
-            if line.isEmpty { continue }
+        for record in records {
             processedRowCount += 1
-            let cols = splitCSVLine(line)
-            guard cols.count >= headers.count else {
-                errors.append(ParseError(line: i + 1, message: "列数不足（期望 \(headers.count) 列，实际 \(cols.count) 列）"))
-                onProgress?(processedRowCount, totalRows)
+            guard record.fields.count >= requiredCount else {
+                errors.append(ParseError(line: record.line, message: "列数不足（期望 \(requiredCount) 列，实际 \(record.fields.count) 列）"))
+                onProgress?(processedRowCount, max(totalRows, 1))
                 continue
             }
-            let row = Dictionary(uniqueKeysWithValues: zip(headers, cols))
+            let row = makeRow(headers: headers, fields: record.fields)
+            if shouldSkipAlipayRow(row) {
+                skippedCount += 1
+                onProgress?(processedRowCount, max(totalRows, 1))
+                continue
+            }
             do {
-                let bill = try parseRow(row: row, platform: platform, line: i + 1, existingRecords: existingRecords)
+                let bill = try parseAlipayRow(row, line: record.line, existingRecords: existingRecords)
                 bills.append(bill)
                 if bill.isDuplicate { dupCount += 1 }
             } catch let e as ParseError {
                 errors.append(e)
             } catch {
-                errors.append(ParseError(line: i + 1, message: error.localizedDescription))
+                errors.append(ParseError(line: record.line, message: error.localizedDescription))
             }
-            onProgress?(processedRowCount, totalRows)
+            onProgress?(processedRowCount, max(totalRows, 1))
         }
 
-        return BillImportResult(platform: platform, bills: bills,
+        return BillImportResult(platform: .alipay, bills: bills,
                                 duplicateCount: dupCount, parseErrors: errors,
-                                totalRowCount: totalRows)
+                                totalRowCount: totalRows, skippedCount: skippedCount)
+    }
+
+    // MARK: - RFC 4180 CSV Records
+
+    private static func parseCSVRecords(_ text: String) -> [CSVRecord] {
+        var records: [CSVRecord] = []
+        var fields: [String] = []
+        var current = ""
+        var inQuotes = false
+        var line = 1
+        var recordStartLine = 1
+        let chars = Array(text)
+        var i = 0
+
+        while i < chars.count {
+            let ch = chars[i]
+            if ch == "\"" {
+                if inQuotes && i + 1 < chars.count && chars[i + 1] == "\"" {
+                    current.append("\"")
+                    i += 2
+                    continue
+                }
+                inQuotes.toggle()
+                i += 1
+                continue
+            }
+            if ch == "," && !inQuotes {
+                fields.append(current)
+                current = ""
+                i += 1
+                continue
+            }
+            if ch.isNewline && !inQuotes {
+                fields.append(current)
+                current = ""
+                records.append(CSVRecord(fields: fields, line: recordStartLine))
+                fields = []
+                line += 1
+                recordStartLine = line
+                i += 1
+                continue
+            }
+            if ch.isNewline {
+                current.append("\n")
+                line += 1
+                i += 1
+                continue
+            }
+            current.append(ch)
+            i += 1
+        }
+        if !current.isEmpty || !fields.isEmpty {
+            fields.append(current)
+            records.append(CSVRecord(fields: fields, line: recordStartLine))
+        }
+        return records
+    }
+
+    private static func normalizeField(_ raw: String) -> String {
+        raw.replacingOccurrences(of: "\u{FEFF}", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static func makeRow(headers: [String], fields: [String]) -> [String: String] {
+        var row: [String: String] = [:]
+        for (idx, header) in headers.enumerated() where !header.isEmpty && idx < fields.count {
+            row[header] = normalizeField(fields[idx])
+        }
+        return row
     }
 
     // MARK: - Encoding Detection
@@ -159,37 +243,32 @@ enum BillImportParser {
 
     // MARK: - Header Detection (CSV only)
 
-    private static func headerInfo(for platform: ImportPlatform, lines: [String]) throws -> (lineIndex: Int, skipCount: Int) {
-        let a: String, b: String
-        switch platform {
-        case .alipay: a = "记录时间"; b = "收支类型"
-        case .wechat: a = "交易时间"; b = "交易类型"
-        }
-        for (i, line) in lines.enumerated() {
-            if line.contains(a) && line.contains(b) { return (i, i) }
-        }
-        throw ParseError(line: 0, message: "未找到\(platform.rawValue)账单表头行（缺少「\(a)」和「\(b)」列）")
+    private static func isAlipayHeader(_ fields: [String]) -> Bool {
+        let set = Set(fields.map(normalizeField))
+        let hasTime = set.contains("交易时间") || set.contains("记录时间")
+        let hasDirection = set.contains("收/支") || set.contains("收支类型")
+        return hasTime && hasDirection && set.contains("金额")
     }
 
     // MARK: - Row Parsing
 
-    private static func parseRow(row: [String: String], platform: ImportPlatform, line: Int, existingRecords: [Record]) throws -> ImportedBill {
-        switch platform {
-        case .alipay: return try parseAlipayRow(row, line: line, existingRecords: existingRecords)
-        case .wechat: return try parseWechatRow(row, line: line, existingRecords: existingRecords)
-        }
-    }
-
     private static func parseAlipayRow(_ row: [String: String], line: Int, existingRecords: [Record]) throws -> ImportedBill {
-        guard let timeStr = row["记录时间"], let occurredAt = parseTime(timeStr) else {
+        guard let timeStr = row["交易时间"] ?? row["记录时间"], let occurredAt = parseTime(timeStr) else {
             throw ParseError(line: line, message: "缺少或无法解析记录时间")
         }
         guard let amountStr = row["金额"], let amount = parseAlipayAmount(amountStr) else {
             throw ParseError(line: line, message: "缺少或无法解析金额")
         }
-        let note = row["备注"] ?? ""
-        let originalCat = row["分类"]
-        let direction: CategoryKind = row["收支类型"] == "不计收支" && note.contains("退款") ? .income : .expense
+        let merchant = row["交易对方"] ?? ""
+        let product = row["商品说明"] ?? ""
+        let remark = row["备注"] ?? ""
+        let note = [merchant, product, remark]
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && $0 != "/" }
+            .joined(separator: " - ")
+        let originalCat = row["交易分类"] ?? row["分类"]
+        let rawDirection = (row["收/支"] ?? row["收支类型"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let direction: CategoryKind = (rawDirection == "收入" || rawDirection == "不计收支" && isRefundRow(row)) ? .income : .expense
         let isDup = checkDuplicate(occurredAt: occurredAt, amount: amount, channel: ImportPlatform.alipay.rawValue, existingRecords: existingRecords)
 
         return ImportedBill(
@@ -198,6 +277,25 @@ enum BillImportParser {
             note: note, merchantChannel: ImportPlatform.alipay.rawValue,
             originalCategory: originalCat, isDuplicate: isDup
         )
+    }
+
+    private static func isRefundRow(_ row: [String: String]) -> Bool {
+        let category = row["交易分类"] ?? row["分类"] ?? ""
+        let status = row["交易状态"] ?? row["当前状态"] ?? ""
+        let detail = [row["商品说明"] ?? "", row["备注"] ?? ""].joined(separator: " ")
+        return category.contains("退款") || status.contains("退款")
+            || detail.contains("退款") || detail.contains("退-")
+    }
+
+    private static func shouldSkipAlipayRow(_ row: [String: String]) -> Bool {
+        let status = row["交易状态"] ?? row["当前状态"] ?? ""
+        if status.contains("关闭") || status.contains("失败") { return true }
+        let rawDirection = (row["收/支"] ?? row["收支类型"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if rawDirection == "不计收支" && !isRefundRow(row) { return true }
+        if let amountStr = row["金额"], let amount = parseAlipayAmount(amountStr), amount <= 0 {
+            return true
+        }
+        return false
     }
 
     private static func parseWechatRow(_ row: [String: String], line: Int, existingRecords: [Record]) throws -> ImportedBill {

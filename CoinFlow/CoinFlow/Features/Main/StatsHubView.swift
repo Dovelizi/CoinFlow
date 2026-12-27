@@ -33,6 +33,8 @@ import UIKit
 struct StatsHubView: View {
     @StateObject private var vm = StatsViewModel()
     @Environment(\.colorScheme) private var scheme
+    /// AA 分账功能开关：关闭时从报告卡片中移除「AA 账本」
+    @AppStorage("features.aa_split_enabled_mirror") private var aaSplitEnabled: Bool = true
 
     /// 当前位于堆栈中央的卡片下标。
     /// 默认 4 = `allCards` 中 `.main`（"本月统计"）的位置；
@@ -105,8 +107,8 @@ struct StatsHubView: View {
                 StatsMonthPickerSheet(selected: vm.month) { picked in
                     vm.month = picked
                 }
-                .presentationDetents([.height(440)])
-                .presentationDragIndicator(.visible)
+                .presentationDetents([.height(380)])
+                .presentationDragIndicator(.hidden)
             }
         }
     }
@@ -169,7 +171,7 @@ struct StatsHubView: View {
     }
 
     private var allCards: [HubCard] {
-        [
+        var cards: [HubCard] = [
             // 10 张子页面卡：8 个深度分析 + 本月统计（中央） + 1 个 LLM 账单复盘历史（M10）
             HubCard(id: .trend,     title: "趋势曲线",   icon: "chart.line.uptrend.xyaxis",   tone: .blue),
             HubCard(id: .sankey,    title: "资金流向",   icon: "arrow.left.arrow.right",      tone: .orange),
@@ -183,6 +185,10 @@ struct StatsHubView: View {
             HubCard(id: .summary,   title: "账单复盘",   icon: "sparkles",                    tone: .purple),
             HubCard(id: .billGroup, title: "账单分组",   icon: "rectangle.3.group.fill",     tone: .brown),
         ]
+        if !aaSplitEnabled {
+            cards.removeAll { $0.id == .aa }
+        }
+        return cards
     }
 
     private var totalCardCount: Int { allCards.count }
@@ -973,6 +979,10 @@ final class PassthroughView: UIView {
 // 不引入第三方组件，只用 SwiftUI 原语，保持与项目其余 sheet 视觉一致。
 struct StatsMonthPickerSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var themeStore = LGAThemeStore.shared
+
+    private var isLieflat: Bool { themeStore.kind == .lieflat }
+    private var pal: LieflatPalette { LieflatPalette.current }
 
     let initial: YearMonth
     let onPick: (YearMonth) -> Void
@@ -1004,15 +1014,21 @@ struct StatsMonthPickerSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            // 自绘拖拽把手 + 顶部留白，避免旧版 header 顶到胶囊/顶部边缘
+            Capsule(style: .continuous)
+                .fill(isLieflat ? pal.hairlineStrong : Color.inkTertiary.opacity(0.35))
+                .frame(width: 36, height: 4)
+                .padding(.top, 10)
+                .padding(.bottom, 4)
             // Header
             HStack {
                 Button("取消") { dismiss() }
-                    .font(.custom("PingFangSC-Regular", size: 15))
-                    .foregroundStyle(Color.inkSecondary)
+                    .font(.system(size: 15, weight: .regular))
+                    .foregroundStyle(isLieflat ? pal.inkSecondary : Color.inkSecondary)
                 Spacer()
                 Text("选择月份")
-                    .font(.custom("PingFangSC-Semibold", size: 16))
-                    .foregroundStyle(Color.inkPrimary)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(isLieflat ? pal.ink : Color.inkPrimary)
                 Spacer()
                 Button("本月") {
                     year = nowYM.year
@@ -1020,15 +1036,16 @@ struct StatsMonthPickerSheet: View {
                     onPick(nowYM)
                     dismiss()
                 }
-                .font(.custom("PingFangSC-Regular", size: 15))
-                .foregroundStyle(Color.accentBlue)
+                .font(.system(size: 15, weight: isLieflat ? .semibold : .regular))
+                .foregroundStyle(isLieflat ? pal.ink : Color.accentBlue)
             }
-            .padding(.horizontal, NotionTheme.space5)
-            .padding(.vertical, NotionTheme.space6)
+            .padding(.horizontal, 20)
+            .padding(.top, 6)
+            .padding(.bottom, 14)
 
             Rectangle()
-                .fill(Color.divider)
-                .frame(height: NotionTheme.borderWidth)
+                .fill(isLieflat ? pal.hairline : Color.divider)
+                .frame(height: 1)
 
             // Year row
             ScrollView(.horizontal, showsIndicators: false) {
@@ -1043,13 +1060,25 @@ struct StatsMonthPickerSheet: View {
                             }
                         } label: {
                             Text("\(y) 年")
-                                .font(.custom("PingFangSC-Regular", size: 14))
-                                .foregroundStyle(selected ? Color.white : Color.inkPrimary)
+                                .font(.system(size: 14, weight: selected ? .semibold : .regular))
+                                .foregroundStyle(
+                                    selected
+                                        ? (isLieflat ? pal.bg : Color.white)
+                                        : (isLieflat ? pal.ink : Color.inkPrimary)
+                                )
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 8)
                                 .background(
                                     Capsule(style: .continuous)
-                                        .fill(selected ? Color.accentBlue : Color.hoverBg)
+                                        .fill(
+                                            selected
+                                                ? (isLieflat ? pal.ink : Color.accentBlue)
+                                                : (isLieflat ? Color.clear : Color.hoverBg)
+                                        )
+                                        .overlay(
+                                            Capsule(style: .continuous)
+                                                .stroke(isLieflat && !selected ? pal.hairline : Color.clear, lineWidth: 1)
+                                        )
                                 )
                         }
                         .buttonStyle(.pressableSoft)
@@ -1073,17 +1102,27 @@ struct StatsMonthPickerSheet: View {
                         dismiss()
                     } label: {
                         Text("\(m) 月")
-                            .font(.custom("PingFangSC-Regular", size: 15))
+                            .font(.system(size: 15, weight: selected ? .semibold : .regular))
                             .foregroundStyle(
-                                disabled ? Color.inkTertiary
-                                    : (selected ? Color.white : Color.inkPrimary)
+                                disabled
+                                    ? (isLieflat ? pal.inkFaint : Color.inkTertiary)
+                                    : (selected
+                                        ? (isLieflat ? pal.bg : Color.white)
+                                        : (isLieflat ? pal.ink : Color.inkPrimary))
                             )
                             .frame(maxWidth: .infinity, minHeight: 44)
                             .background(
                                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                                     .fill(
-                                        disabled ? Color.hoverBg.opacity(0.4)
-                                            : (selected ? Color.accentBlue : Color.hoverBg)
+                                        disabled
+                                            ? (isLieflat ? pal.chipFill.opacity(0.45) : Color.hoverBg.opacity(0.4))
+                                            : (selected
+                                                ? (isLieflat ? pal.ink : Color.accentBlue)
+                                                : (isLieflat ? Color.clear : Color.hoverBg))
+                                    )
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                            .stroke(isLieflat && !selected ? pal.hairline : Color.clear, lineWidth: 1)
                                     )
                             )
                     }
@@ -1091,12 +1130,17 @@ struct StatsMonthPickerSheet: View {
                     .disabled(disabled)
                 }
             }
-            .padding(.horizontal, NotionTheme.space5)
-            .padding(.top, NotionTheme.space2)
+            .padding(.horizontal, 20)
+            .padding(.top, 14)
+            .padding(.bottom, 20)
 
             Spacer(minLength: 0)
         }
-        .background(Color.appCanvas)
+        .background(
+            Group {
+                if isLieflat { pal.bg.ignoresSafeArea() } else { Color.appCanvas.ignoresSafeArea() }
+            }
+        )
     }
 }
 

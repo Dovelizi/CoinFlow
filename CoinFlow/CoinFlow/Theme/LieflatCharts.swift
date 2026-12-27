@@ -5,8 +5,8 @@
 // 规则来源：~/.claude/skills/lieflat-charts
 // - 刻度环 / 发丝折线 / 砌砖柱 / 仪表弧 / 日历热力 / 排行刻度 / 迷你折线
 // - 无渐变、无阴影、无发光；卡片靠 1px 发丝线分卡
-// - 动效：quarticOut 快进快停、不弹跳；逐格 / 逐柱 stagger；点击重播；
-//   accessibilityReduceMotion 下全部直接呈现终态
+// - 动效：quarticOut 缓入缓出、不弹跳；逐格 / 逐柱 stagger；每次滚动进入视口时重播，
+//   离开视口时清空数据态；accessibilityReduceMotion 下全部直接呈现终态
 
 import SwiftUI
 
@@ -28,6 +28,16 @@ enum LieflatNumber {
         f.maximumFractionDigits = 2
         return f.string(from: NSNumber(value: value)) ?? "0"
     }
+
+    static func countUp(_ value: Double, decimals: Int) -> String {
+        let f = NumberFormatter()
+        f.numberStyle = .decimal
+        f.minimumFractionDigits = decimals
+        f.maximumFractionDigits = decimals
+        f.usesGroupingSeparator = true
+        f.locale = Locale(identifier: "en_US_POSIX")
+        return f.string(from: NSNumber(value: value)) ?? String(format: "%.\(decimals)f", value)
+    }
 }
 
 struct LieflatChartSlice: Identifiable {
@@ -43,10 +53,62 @@ private extension Animation {
     }
 }
 
-/// 点击重播状态：不依赖父视图也能自己重置
-private struct LieflatChartReplayState {
-    var shown = false
-    var token = 0
+// MARK: - 视口可见性（滚动进入才渲染 / 离开视口即卸下数据）
+
+struct LieflatViewportFrameKey: PreferenceKey {
+    static var defaultValue: CGRect = .zero
+    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
+        let next = nextValue()
+        if next.width > 0, next.height > 0 { value = next }
+    }
+}
+
+struct LieflatCountUpFrameKey: PreferenceKey {
+    static var defaultValue: CGRect = .zero
+    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
+        let next = nextValue()
+        if next.width > 0, next.height > 0 { value = next }
+    }
+}
+
+struct LieflatViewportTriggerModifier<K: PreferenceKey>: ViewModifier where K.Value == CGRect {
+    @Binding var isVisible: Bool
+    let topInset: CGFloat
+    let bottomInset: CGFloat
+
+    func body(content: Content) -> some View {
+        content
+            .background(
+                GeometryReader { proxy in
+                    Color.clear.preference(key: K.self, value: proxy.frame(in: .global))
+                }
+            )
+            .onPreferenceChange(K.self) { frame in
+                let screen = UIScreen.main.bounds
+                let top = screen.minY + topInset
+                let bottom = screen.maxY - bottomInset
+                let visible = frame.width > 0 && frame.height > 0
+                    && frame.maxY > top
+                    && frame.minY < bottom
+                if visible != isVisible {
+                    isVisible = visible
+                }
+            }
+    }
+}
+
+extension View {
+    func lieflatViewportTrigger(isVisible: Binding<Bool>,
+                                topInset: CGFloat = 64,
+                                bottomInset: CGFloat = 96) -> some View {
+        modifier(LieflatViewportTriggerModifier<LieflatViewportFrameKey>(
+            isVisible: isVisible, topInset: topInset, bottomInset: bottomInset))
+    }
+
+    func lieflatCountUpViewportTrigger(isVisible: Binding<Bool>) -> some View {
+        modifier(LieflatViewportTriggerModifier<LieflatCountUpFrameKey>(
+            isVisible: isVisible, topInset: 48, bottomInset: 64))
+    }
 }
 
 // MARK: - 图表卡片外壳
@@ -54,22 +116,22 @@ private struct LieflatChartReplayState {
 struct LieflatChartCard<Content: View>: View {
     let eyebrow: String
     let title: String
+    let trailing: String?
     let subtitle: String?
     let palette: LieflatPalette
-    let replayAction: (() -> Void)?
     let content: Content
 
     init(eyebrow: String,
          title: String,
+         trailing: String? = nil,
          subtitle: String? = nil,
          palette: LieflatPalette,
-         replayAction: (() -> Void)? = nil,
          @ViewBuilder content: () -> Content) {
         self.eyebrow = eyebrow
         self.title = title
+        self.trailing = trailing
         self.subtitle = subtitle
         self.palette = palette
-        self.replayAction = replayAction
         self.content = content()
     }
 
@@ -81,9 +143,17 @@ struct LieflatChartCard<Content: View>: View {
                         .font(LieflatFont.eyebrow(9))
                         .tracking(1.2)
                         .foregroundStyle(palette.inkTertiary)
-                    Text(title)
-                        .font(LieflatFont.headline(16))
-                        .foregroundStyle(palette.ink)
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(title)
+                            .font(LieflatFont.headline(16))
+                            .foregroundStyle(palette.ink)
+                        Spacer(minLength: 8)
+                        if let trailing {
+                            Text(trailing)
+                                .font(LieflatFont.tick(9))
+                                .foregroundStyle(palette.inkTertiary)
+                        }
+                    }
                     if let subtitle {
                         Text(subtitle)
                             .font(LieflatFont.small(12))
@@ -92,21 +162,6 @@ struct LieflatChartCard<Content: View>: View {
                     }
                 }
                 Spacer(minLength: 8)
-                if let replayAction {
-                    Button(action: replayAction) {
-                        Text("重播")
-                            .font(LieflatFont.micro(10))
-                            .foregroundStyle(palette.inkSecondary)
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 4)
-                            .overlay(
-                                Capsule(style: .continuous)
-                                    .strokeBorder(palette.hairlineStrong, lineWidth: 1)
-                            )
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("重播动画")
-                }
             }
             content
         }
@@ -154,24 +209,39 @@ struct LieflatCountUp: View {
     var prefix: String = ""
     var suffix: String = ""
     var decimals: Int = 0
-    var duration: Double = 0.9
-    let replay: Int
+    var duration: Double = 1.4
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isVisible = false
     @State private var progress: Double = 0
 
     var body: some View {
-        EmptyView()
-            .modifier(LieflatCountUpText(value: value,
-                                         progress: reduceMotion ? 1 : progress,
-                                         fontSize: fontSize,
-                                         weight: weight,
-                                         color: color,
-                                         prefix: prefix,
-                                         suffix: suffix,
-                                         decimals: decimals))
-            .onAppear { run() }
-            .onChange(of: replay) { _ in run() }
+        ZStack {
+            if isVisible {
+                EmptyView()
+                    .modifier(LieflatCountUpText(value: value,
+                                                 progress: reduceMotion ? 1 : progress,
+                                                 fontSize: fontSize,
+                                                 weight: weight,
+                                                 color: color,
+                                                 prefix: prefix,
+                                                 suffix: suffix,
+                                                 decimals: decimals))
+            } else {
+                Text(prefix + LieflatNumber.countUp(value, decimals: decimals) + suffix)
+                    .font(.system(size: fontSize, weight: weight).monospacedDigit())
+                    .foregroundStyle(.clear)
+                    .accessibilityHidden(true)
+            }
+        }
+        .lieflatCountUpViewportTrigger(isVisible: $isVisible)
+        .onChange(of: isVisible) { visible in
+            if visible {
+                run()
+            } else {
+                progress = 0
+            }
+        }
     }
 
     private func run() {
@@ -206,19 +276,9 @@ private struct LieflatCountUpText: AnimatableModifier {
     func body(content: Content) -> some View {
         let clamped = max(0, min(1, progress))
         let current = value * clamped
-        return Text(prefix + Self.format(current, decimals: decimals) + suffix)
+        return Text(prefix + LieflatNumber.countUp(current, decimals: decimals) + suffix)
             .font(.system(size: fontSize, weight: weight).monospacedDigit())
             .foregroundStyle(color)
-    }
-
-    private static func format(_ value: Double, decimals: Int) -> String {
-        let f = NumberFormatter()
-        f.numberStyle = .decimal
-        f.minimumFractionDigits = decimals
-        f.maximumFractionDigits = decimals
-        f.usesGroupingSeparator = true
-        f.locale = Locale(identifier: "en_US_POSIX")
-        return f.string(from: NSNumber(value: value)) ?? String(format: "%.\(decimals)f", value)
     }
 }
 
@@ -229,9 +289,9 @@ struct LieflatTickRing: View {
     let centerValue: String
     let centerLabel: String
     let palette: LieflatPalette
-    let replay: Int
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isVisible = false
     @State private var shown = false
     @State private var localToken = 0
 
@@ -260,32 +320,39 @@ struct LieflatTickRing: View {
                 let radius = size / 2 - 10
                 let long = i % 4 == 0
                 Capsule(style: .continuous)
-                    .fill(color(for: i))
+                    .fill(isVisible ? color(for: i) : palette.hairlineStrong)
                     .frame(width: 2.4, height: long ? 13 : 9)
                     .rotationEffect(.degrees(angle * 180 / Double.pi + 90))
                     .position(x: size / 2 + CGFloat(cos(angle)) * radius,
                               y: size / 2 + CGFloat(sin(angle)) * radius)
-                    .opacity(shown ? 1 : 0.001)
-                    .animation(reduceMotion ? nil
-                               : .lieflat(0.18, delay: Double(i) * 0.006),
+                    .opacity(isVisible ? (shown ? 1 : 0.001) : 1)
+                    .animation(reduceMotion || !isVisible ? nil
+                               : .lieflat(0.38, delay: Double(i) * 0.012),
                                value: shown)
             }
-            VStack(spacing: 3) {
-                Text(centerValue)
-                    .font(LieflatFont.amount(28))
-                    .foregroundStyle(palette.ink)
-                Text(centerLabel)
-                    .font(LieflatFont.small(11))
-                    .foregroundStyle(palette.inkSecondary)
-                    .multilineTextAlignment(.center)
+            if isVisible {
+                VStack(spacing: 3) {
+                    Text(centerValue)
+                        .font(LieflatFont.amount(28))
+                        .foregroundStyle(palette.ink)
+                    Text(centerLabel)
+                        .font(LieflatFont.small(11))
+                        .foregroundStyle(palette.inkSecondary)
+                        .multilineTextAlignment(.center)
+                }
+                .frame(width: 110)
             }
-            .frame(width: 110)
         }
         .frame(width: size, height: size)
         .contentShape(Rectangle())
-        .onTapGesture { play() }
-        .onAppear { play() }
-        .onChange(of: replay) { _ in play() }
+        .lieflatViewportTrigger(isVisible: $isVisible)
+        .onChange(of: isVisible) { visible in
+            if visible {
+                play()
+            } else {
+                shown = false
+            }
+        }
     }
 
     private func play() {
@@ -313,10 +380,10 @@ struct LieflatTrendLine: View {
     let average: Double?
     let averageLabel: String?
     let palette: LieflatPalette
-    let replay: Int
     var chartHeight: CGFloat = 150
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isVisible = false
     @State private var shown = false
     @State private var trim: CGFloat = 0
 
@@ -348,38 +415,45 @@ struct LieflatTrendLine: View {
                 let size = geo.size
                 let pts = values.indices.map { point($0, in: size) }
                 ZStack {
-                    if let average, average > 0 {
-                        let norm = (average - minV) / (maxV - minV)
-                        let y = size.height - CGFloat(norm) * size.height
-                        Path { p in
-                            p.move(to: CGPoint(x: 0, y: y))
-                            p.addLine(to: CGPoint(x: size.width, y: y))
+                    if isVisible {
+                        if let average, average > 0 {
+                            let norm = (average - minV) / (maxV - minV)
+                            let y = size.height - CGFloat(norm) * size.height
+                            Path { p in
+                                p.move(to: CGPoint(x: 0, y: y))
+                                p.addLine(to: CGPoint(x: size.width, y: y))
+                            }
+                            .stroke(palette.inkFaint, style: StrokeStyle(lineWidth: 1, dash: [2, 4]))
+                            if let averageLabel {
+                                Text(averageLabel)
+                                    .font(LieflatFont.tick(9))
+                                    .foregroundStyle(palette.inkSecondary)
+                                    .position(x: 46, y: max(10, y - 11))
+                            }
                         }
-                        .stroke(palette.inkFaint, style: StrokeStyle(lineWidth: 1, dash: [2, 4]))
-                        if let averageLabel {
-                            Text(averageLabel)
-                                .font(LieflatFont.tick(9))
-                                .foregroundStyle(palette.inkSecondary)
-                                .position(x: 46, y: max(10, y - 11))
-                        }
-                    }
 
-                    LieflatSmoothLine(points: pts)
-                        .trim(from: 0, to: trim)
-                        .stroke(palette.chartAccent,
-                                style: StrokeStyle(lineWidth: 1.3, lineCap: .round, lineJoin: .round))
+                        LieflatSmoothLine(points: pts)
+                            .trim(from: 0, to: trim)
+                            .stroke(palette.chartAccent,
+                                    style: StrokeStyle(lineWidth: 1.3, lineCap: .round, lineJoin: .round))
 
-                    ForEach(Array(dotIndices.enumerated()), id: \.offset) { order, idx in
-                        if idx < pts.count {
-                            Circle()
-                                .fill(palette.chartAccent)
-                                .frame(width: 5, height: 5)
-                                .position(pts[idx])
-                                .opacity(shown ? 1 : 0.001)
-                                .animation(reduceMotion ? nil
-                                           : .lieflat(0.2, delay: 0.55 + Double(order) * 0.05),
-                                           value: shown)
+                        ForEach(Array(dotIndices.enumerated()), id: \.offset) { order, idx in
+                            if idx < pts.count {
+                                Circle()
+                                    .fill(palette.chartAccent)
+                                    .frame(width: 5, height: 5)
+                                    .position(pts[idx])
+                                    .opacity(shown ? 1 : 0.001)
+                                    .animation(reduceMotion ? nil
+                                               : .lieflat(0.4, delay: 0.95 + Double(order) * 0.09),
+                                               value: shown)
+                            }
                         }
+                    } else {
+                        Rectangle()
+                            .fill(palette.hairline)
+                            .frame(width: size.width, height: 1)
+                            .position(x: size.width / 2, y: size.height / 2)
                     }
                 }
             }
@@ -389,15 +463,21 @@ struct LieflatTrendLine: View {
                 ForEach(Array(xLabels.enumerated()), id: \.offset) { idx, label in
                     Text(label)
                         .font(LieflatFont.tick(9))
-                        .foregroundStyle(palette.inkTertiary)
+                        .foregroundStyle(palette.inkTertiary.opacity(isVisible ? 1 : 0.45))
                     if idx < xLabels.count - 1 { Spacer() }
                 }
             }
         }
         .contentShape(Rectangle())
-        .onTapGesture { play() }
-        .onAppear { play() }
-        .onChange(of: replay) { _ in play() }
+        .lieflatViewportTrigger(isVisible: $isVisible)
+        .onChange(of: isVisible) { visible in
+            if visible {
+                play()
+            } else {
+                trim = 0
+                shown = false
+            }
+        }
     }
 
     private func play() {
@@ -413,7 +493,7 @@ struct LieflatTrendLine: View {
         }
         DispatchQueue.main.async {
             shown = true
-            withAnimation(LieflatMotion.quarticOut(duration: 0.9)) { trim = 1 }
+            withAnimation(LieflatMotion.quarticOut(duration: 1.6)) { trim = 1 }
         }
     }
 
@@ -462,10 +542,10 @@ struct LieflatRungItem: Identifiable {
 struct LieflatRungBars: View {
     let items: [LieflatRungItem]
     let palette: LieflatPalette
-    let replay: Int
     var valuePrefix: String = "¥"
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isVisible = false
     @State private var shown = false
 
     private var maxValue: Double { max(items.map(\.value).max() ?? 1, 1) }
@@ -499,25 +579,25 @@ struct LieflatRungBars: View {
                 ForEach(Array(items.enumerated()), id: \.element.id) { col, item in
                     let rungs = max(1, Int(ceil(item.value / unit)))
                     VStack(spacing: 6) {
-                        Text(valuePrefix + LieflatNumber.integer(item.value))
+                        Text(isVisible ? valuePrefix + LieflatNumber.integer(item.value) : " ")
                             .font(LieflatFont.tick(9))
                             .foregroundStyle(palette.inkSecondary)
-                            .opacity(shown ? 1 : 0.001)
-                            .animation(reduceMotion ? nil : .lieflat(0.2, delay: Double(col) * 0.1), value: shown)
+                            .opacity(isVisible ? (shown ? 1 : 0.001) : 1)
+                            .animation(reduceMotion || !isVisible ? nil : .lieflat(0.4, delay: Double(col) * 0.14), value: shown)
                         Spacer(minLength: 0)
                         VStack(spacing: 3) {
                             ForEach(0..<maxRungs, id: \.self) { row in
                                 Capsule(style: .continuous)
-                                    .fill(row < rungs ? color(col) : Color.clear)
+                                    .fill(isVisible && row < rungs ? color(col) : Color.clear)
                                     .frame(width: 26, height: 4)
-                                    .opacity(row < rungs ? (shown ? 1 : 0.001) : 0)
-                                    .animation(reduceMotion ? nil
-                                               : .lieflat(0.16, delay: Double(col) * 0.1 + Double(row) * 0.014),
+                                    .opacity(isVisible && row < rungs ? (shown ? 1 : 0.001) : 0)
+                                    .animation(reduceMotion || !isVisible ? nil
+                                               : .lieflat(0.32, delay: Double(col) * 0.14 + Double(row) * 0.022),
                                                value: shown)
                             }
                         }
                         .frame(height: CGFloat(maxRungs) * 7, alignment: .bottom)
-                        Text(item.name)
+                        Text(isVisible ? item.name : " ")
                             .font(LieflatFont.small(11))
                             .foregroundStyle(palette.inkSecondary)
                             .lineLimit(1)
@@ -529,15 +609,20 @@ struct LieflatRungBars: View {
                 Rectangle()
                     .fill(palette.hairlineStrong)
                     .frame(height: 1)
-                Text("1 格 = ¥\(LieflatNumber.integer(unit))")
+                Text(isVisible ? "1 格 = ¥\(LieflatNumber.integer(unit))" : " ")
                     .font(LieflatFont.tick(9))
                     .foregroundStyle(palette.inkTertiary)
             }
         }
         .contentShape(Rectangle())
-        .onTapGesture { play() }
-        .onAppear { play() }
-        .onChange(of: replay) { _ in play() }
+        .lieflatViewportTrigger(isVisible: $isVisible)
+        .onChange(of: isVisible) { visible in
+            if visible {
+                play()
+            } else {
+                shown = false
+            }
+        }
     }
 
     private func play() {
@@ -557,9 +642,9 @@ struct LieflatGaugeArc: View {
     let label: String           // "预算已用"
     let detail: String          // "¥4,624 / ¥7,460"
     let palette: LieflatPalette
-    let replay: Int
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isVisible = false
     @State private var shown = false
 
     private let tickCount = 44
@@ -577,39 +662,45 @@ struct LieflatGaugeArc: View {
                 let radius = size / 2 - 12
                 let active = t <= clamped
                 Capsule(style: .continuous)
-                    .fill(active ? palette.chartAccent : palette.hairlineStrong)
+                    .fill(isVisible && active ? palette.chartAccent : palette.hairlineStrong)
                     .frame(width: 2.4, height: i % 4 == 0 ? 12 : 9)
                     .rotationEffect(.degrees(start + sweep * t + 90))
                     .position(x: size / 2 + CGFloat(cos(angle)) * radius,
                               y: size / 2 + CGFloat(sin(angle)) * radius)
-                    .opacity(active ? (shown ? 1 : 0.001) : 0.75)
-                    .animation(reduceMotion ? nil
-                               : .lieflat(0.18, delay: Double(i) * 0.007),
+                    .opacity(isVisible ? (active ? (shown ? 1 : 0.001) : 0.75) : 1)
+                    .animation(reduceMotion || !isVisible ? nil
+                               : .lieflat(0.38, delay: Double(i) * 0.012),
                                value: shown)
             }
 
-            VStack(spacing: 3) {
-                LieflatCountUp(value: clamped * 100,
-                               fontSize: 30,
-                               weight: .bold,
-                               color: palette.ink,
-                               suffix: "%",
-                               duration: 0.9,
-                               replay: replay + (shown ? 1 : 0))
-                Text(label)
-                    .font(LieflatFont.small(11))
-                    .foregroundStyle(palette.inkSecondary)
-                Text(detail)
-                    .font(LieflatFont.tick(9))
-                    .foregroundStyle(palette.inkTertiary)
+            if isVisible {
+                VStack(spacing: 3) {
+                    LieflatCountUp(value: clamped * 100,
+                                   fontSize: 30,
+                                   weight: .bold,
+                                   color: palette.ink,
+                                   suffix: "%",
+                                   duration: 1.4)
+                    Text(label)
+                        .font(LieflatFont.small(11))
+                        .foregroundStyle(palette.inkSecondary)
+                    Text(detail)
+                        .font(LieflatFont.tick(9))
+                        .foregroundStyle(palette.inkTertiary)
+                }
+                .frame(width: 116)
             }
-            .frame(width: 116)
         }
         .frame(width: size, height: size)
         .contentShape(Rectangle())
-        .onTapGesture { play() }
-        .onAppear { play() }
-        .onChange(of: replay) { _ in play() }
+        .lieflatViewportTrigger(isVisible: $isVisible)
+        .onChange(of: isVisible) { visible in
+            if visible {
+                play()
+            } else {
+                shown = false
+            }
+        }
     }
 
     private func play() {
@@ -632,9 +723,9 @@ struct LieflatHeatCell: Identifiable {
 struct LieflatHeatGrid: View {
     let cells: [LieflatHeatCell]
     let palette: LieflatPalette
-    let replay: Int
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isVisible = false
     @State private var shown = false
 
     private var maxValue: Double { max(cells.map(\.value).max() ?? 1, 0.0001) }
@@ -656,13 +747,13 @@ struct LieflatHeatGrid: View {
             LazyVGrid(columns: columns, spacing: 5) {
                 ForEach(Array(cells.enumerated()), id: \.element.id) { idx, cell in
                     RoundedRectangle(cornerRadius: 3, style: .continuous)
-                        .fill(fill(for: cell.value))
+                        .fill(isVisible ? fill(for: cell.value) : palette.chipFill)
                         .aspectRatio(1, contentMode: .fit)
-                        .opacity(shown ? 1 : 0.001)
-                        .animation(reduceMotion ? nil
-                                   : .lieflat(0.18, delay: Double(idx) * 0.004),
+                        .opacity(isVisible ? (shown ? 1 : 0.001) : 1)
+                        .animation(reduceMotion || !isVisible ? nil
+                                   : .lieflat(0.32, delay: Double(idx) * 0.007),
                                    value: shown)
-                        .accessibilityLabel("\(cell.label) \(Int(cell.value)) 元")
+                        .accessibilityLabel(isVisible ? "\(cell.label) \(Int(cell.value)) 元" : "图表加载中")
                 }
             }
             HStack(spacing: 6) {
@@ -678,11 +769,17 @@ struct LieflatHeatGrid: View {
                     .font(LieflatFont.tick(9))
                     .foregroundStyle(palette.inkTertiary)
             }
+            .opacity(isVisible ? 1 : 0.35)
         }
         .contentShape(Rectangle())
-        .onTapGesture { play() }
-        .onAppear { play() }
-        .onChange(of: replay) { _ in play() }
+        .lieflatViewportTrigger(isVisible: $isVisible)
+        .onChange(of: isVisible) { visible in
+            if visible {
+                play()
+            } else {
+                shown = false
+            }
+        }
     }
 
     private func play() {
@@ -705,9 +802,9 @@ struct LieflatRankItem: Identifiable {
 struct LieflatRankTicks: View {
     let items: [LieflatRankItem]
     let palette: LieflatPalette
-    let replay: Int
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isVisible = false
     @State private var shown = false
 
     private let tickSlots = 20
@@ -718,7 +815,7 @@ struct LieflatRankTicks: View {
             ForEach(Array(items.enumerated()), id: \.element.id) { row, item in
                 let filled = max(1, Int((item.value / maxValue * Double(tickSlots)).rounded()))
                 HStack(spacing: 10) {
-                    Text(item.name)
+                    Text(isVisible ? item.name : " ")
                         .font(LieflatFont.small(12))
                         .foregroundStyle(palette.ink)
                         .lineLimit(1)
@@ -726,25 +823,30 @@ struct LieflatRankTicks: View {
                     HStack(spacing: 2) {
                         ForEach(0..<tickSlots, id: \.self) { slot in
                             Capsule(style: .continuous)
-                                .fill(slot < filled ? palette.data : palette.hairlineStrong)
+                                .fill(isVisible && slot < filled ? palette.data : palette.hairlineStrong)
                                 .frame(width: 2.4, height: 12)
-                                .opacity(slot < filled ? (shown ? 1 : 0.001) : 1)
-                                .animation(reduceMotion ? nil
-                                           : .lieflat(0.16, delay: Double(row) * 0.06 + Double(slot) * 0.008),
+                                .opacity(isVisible && slot < filled ? (shown ? 1 : 0.001) : 1)
+                                .animation(reduceMotion || !isVisible ? nil
+                                           : .lieflat(0.3, delay: Double(row) * 0.09 + Double(slot) * 0.012),
                                            value: shown)
                         }
                     }
                     Spacer(minLength: 4)
-                    Text("¥" + LieflatNumber.integer(item.value))
+                    Text(isVisible ? "¥" + LieflatNumber.integer(item.value) : " ")
                         .font(LieflatFont.tick(10))
                         .foregroundStyle(palette.inkSecondary)
                 }
             }
         }
         .contentShape(Rectangle())
-        .onTapGesture { play() }
-        .onAppear { play() }
-        .onChange(of: replay) { _ in play() }
+        .lieflatViewportTrigger(isVisible: $isVisible)
+        .onChange(of: isVisible) { visible in
+            if visible {
+                play()
+            } else {
+                shown = false
+            }
+        }
     }
 
     private func play() {
@@ -762,21 +864,34 @@ struct LieflatSparkline: View {
     let values: [Double]
     let color: Color
     var height: CGFloat = 26
-    let replay: Int
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isVisible = false
     @State private var trim: CGFloat = 0
 
     var body: some View {
         GeometryReader { geo in
             let pts = points(in: geo.size)
-            LieflatSmoothLine(points: pts)
-                .trim(from: 0, to: trim)
-                .stroke(color, style: StrokeStyle(lineWidth: 1.2, lineCap: .round, lineJoin: .round))
+            if isVisible {
+                LieflatSmoothLine(points: pts)
+                    .trim(from: 0, to: trim)
+                    .stroke(color, style: StrokeStyle(lineWidth: 1.2, lineCap: .round, lineJoin: .round))
+            } else {
+                Rectangle()
+                    .fill(color.opacity(0.18))
+                    .frame(width: geo.size.width, height: 1)
+                    .position(x: geo.size.width / 2, y: geo.size.height / 2)
+            }
         }
         .frame(height: height)
-        .onAppear { play() }
-        .onChange(of: replay) { _ in play() }
+        .lieflatViewportTrigger(isVisible: $isVisible)
+        .onChange(of: isVisible) { visible in
+            if visible {
+                play()
+            } else {
+                trim = 0
+            }
+        }
     }
 
     private func points(in size: CGSize) -> [CGPoint] {
@@ -801,7 +916,7 @@ struct LieflatSparkline: View {
         tx.disablesAnimations = true
         withTransaction(tx) { trim = 0 }
         DispatchQueue.main.async {
-            withAnimation(LieflatMotion.quarticOut(duration: 0.8)) { trim = 1 }
+            withAnimation(LieflatMotion.quarticOut(duration: 1.3)) { trim = 1 }
         }
     }
 }

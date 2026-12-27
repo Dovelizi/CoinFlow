@@ -39,7 +39,6 @@ struct HomeMainView: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var lieflatStore = LGAThemeStore.shared
-    @State private var lieflatReplay = 0
     @State private var lieflatShown = false
     private var isLieflat: Bool { LGAThemeRuntime.isLieflat }
     /// M7 [00-1]：长按截图卡展示的 ActionSheet 叠层
@@ -105,9 +104,6 @@ struct HomeMainView: View {
                         }
                     }
                 }
-            }
-            .onChange(of: lieflatStore.lieflatSystem) { _ in
-                lieflatReplay += 1
             }
             // M8-Fix：冷启动时 .onAppear 早于 .task 里的 AppState.bootstrap()，
             // DatabaseManager.handle 还是 nil，会抛 "DB handle nil"。
@@ -246,8 +242,7 @@ struct HomeMainView: View {
                             value: lieflatAbsNet,
                             fontSize: 46,
                             color: palette.ink,
-                            decimals: lieflatNetHasFraction ? 2 : 0,
-                            replay: lieflatReplay
+                            decimals: lieflatNetHasFraction ? 2 : 0
                         )
                     }
                     .lineLimit(1)
@@ -276,7 +271,7 @@ struct HomeMainView: View {
             // 入口卡
             HStack(spacing: 12) {
                 lieflatEntryCard(icon: .camera, title: "截图记账", subtitle: "OCR 自动识别", hint: "从相册选择 / 拍照", action: { showQuickAction = true })
-                lieflatEntryCard(icon: .mic, title: "语音记账", subtitle: "一句话多笔", hint: "按住说一句", action: { showVoice = true })
+                lieflatEntryCard(icon: .ai, title: "AI 记账", subtitle: "对话记账 · 分析", hint: "问我账单", action: { switchTab(.ai) })
             }
             .opacity(lieflatShown ? 1 : 0)
             .offset(y: lieflatShown ? 0 : 8)
@@ -548,12 +543,12 @@ struct HomeMainView: View {
                 }
             )
             entryCard(
-                icon: "mic.fill",
-                title: "语音记账",
-                subtitle: "一句话多笔",
-                hint: "按住说一句",
+                icon: "sparkles",
+                title: "AI 记账",
+                subtitle: "对话记账 · 分析",
+                hint: "问我账单",
                 onTap: {
-                    showVoice = true
+                    switchTab(.ai)
                 }
             )
         }
@@ -800,6 +795,7 @@ struct HomeMainView: View {
         case .manual:                       return "手动"
         case .voiceLocal, .voiceCloud:      return "语音"
         case .ocrVision, .ocrAPI, .ocrLLM:  return "截图"
+        case .ai:                           return "AI"
         }
     }
 

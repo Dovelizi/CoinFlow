@@ -248,6 +248,15 @@ final class AppState: ObservableObject {
                 UserDefaults.standard.set(dbValue, forKey: "sync.auto_enabled_mirror")
             }
         }
+
+        // 8. AA 分账功能开关 reconcile（仅 DB 存在 key 时覆盖镜像，默认开启）
+        if let raw = SQLiteUserSettingsRepository.shared.get(key: SettingsKey.aaSplitEnabled) {
+            let dbValue = ["true", "1", "yes"].contains(raw.lowercased())
+            let mirror = UserDefaults.standard.object(forKey: "features.aa_split_enabled_mirror") as? Bool ?? true
+            if dbValue != mirror {
+                UserDefaults.standard.set(dbValue, forKey: "features.aa_split_enabled_mirror")
+            }
+        }
     }
 
     // MARK: - Sync auto switch

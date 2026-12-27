@@ -30,7 +30,6 @@ enum BillsSummaryPromptBuilder {
         lines.append("")
         lines.append("时间范围：\(s.startDate) 到 \(s.endDate)（\(s.periodLabel)）")
         lines.append("总支出：¥\(formatAmount(s.totalExpense)) 元（共 \(s.expenseCount) 笔）")
-        lines.append("总收入：¥\(formatAmount(s.totalIncome)) 元（共 \(s.incomeCount) 笔）")
         lines.append("")
 
         // 分类 TOP
@@ -79,14 +78,14 @@ enum BillsSummaryPromptBuilder {
 
         // 历史摘要
         if !s.historyDigests.isEmpty {
-            lines.append("历史摘要（如发现明显变化可在 Part 2 末尾用一句话点出，不强制）：")
+            lines.append("历史摘要（如发现明显变化可自然引用一次，不强制）：")
             for (i, h) in s.historyDigests.enumerated() {
                 lines.append("  \(i + 1). \(h)")
             }
             lines.append("")
         }
 
-        lines.append("现在，按 system 规则给 TA 写这一\(periodKindCN(s.periodKind))的复盘报告（Part 1 + Part 2）。")
+        lines.append("请按 system 规则写这一\(periodKindCN(s.periodKind))的支出复盘，只谈支出。")
         return lines.joined(separator: "\n")
     }
 

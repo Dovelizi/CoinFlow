@@ -44,6 +44,7 @@ SOURCE_FILES: list[str] = [
     "Theme/AmountTintStore.swift",
     "Config/AppConfig.swift",
     "Config/SystemConfigStore.swift",
+    "Config/DeepSeekModelRegistry.swift",
     "Data/Database/Schema.swift",
     "Data/Database/Migrations.swift",
     "Data/Database/DatabaseManager.swift",
@@ -158,6 +159,11 @@ SOURCE_FILES: list[str] = [
     "Features/Settings/BillImport/BillImportPreviewView.swift",
     "Features/Settings/BillImport/BillImportPlatformPickerView.swift",
     "Features/Settings/BillImport/XLSXParser.swift",
+    # AI 记账 — DeepSeek 对话记账与分析
+    "Features/AI/AIFinanceContext.swift",
+    "Features/AI/AIAccountViewModel.swift",
+    "Features/AI/AIAccountView.swift",
+    "Features/AI/AIVoiceInputController.swift",
     # M9 — 飞书多维表格同步（取代 Firebase / E2EE）
     "Data/Feishu/FeishuConfig.swift",
     "Data/Feishu/FeishuTokenManager.swift",

@@ -19,7 +19,19 @@ struct BillImportPreviewView: View {
                 if vm.isLoading {
                     Spacer()
                     VStack(spacing: NotionTheme.space6) {
-                        if let progress = vm.parseProgress {
+                        if let progress = vm.classifyProgress {
+                            ProgressView()
+                                .scaleEffect(1.5)
+                            Text("AI 正在智能分类 \(progress.parsed) / \(progress.total) 批")
+                                .font(NotionFont.body())
+                                .foregroundStyle(Color.inkPrimary)
+                            ProgressView(
+                                value: Double(progress.parsed),
+                                total: Double(max(progress.total, 1))
+                            )
+                            .tint(Color.accentBlue)
+                            .frame(width: 200)
+                        } else if let progress = vm.parseProgress {
                             ProgressView()
                                 .scaleEffect(1.5)
                             Text("正在解析第 \(progress.parsed) / \(progress.total) 条")
@@ -60,6 +72,11 @@ struct BillImportPreviewView: View {
             availableGroups = ((try? SQLiteBillGroupRepository.shared.list(includeDeleted: false)) ?? [])
                 .sorted { $0.sortOrder < $1.sortOrder }
             vm.parseFile(url: fileURL)
+        }
+        .onChange(of: vm.isLoading) { loading in
+            if !loading {
+                availableCategories = (try? SQLiteCategoryRepository.shared.list(kind: nil, includeDeleted: false)) ?? []
+            }
         }
         .sheet(item: $showCategoryPickerFor) { billId in
             CategoryPickerSheet(
@@ -132,6 +149,17 @@ struct BillImportPreviewView: View {
                     }
                     .padding(NotionTheme.space4)
                     .background(RoundedRectangle(cornerRadius: NotionTheme.radiusMD).fill(Color.statusWarning.opacity(0.1)))
+                }
+                if let skipped = vm.result?.skippedCount, skipped > 0 {
+                    HStack(spacing: NotionTheme.space4) {
+                        Image(systemName: "minus.circle")
+                            .foregroundStyle(Color.inkSecondary)
+                        Text("已跳过 \(skipped) 笔交易关闭、不计收支或零金额明细")
+                            .font(NotionFont.small()).foregroundStyle(Color.inkSecondary)
+                        Spacer()
+                    }
+                    .padding(NotionTheme.space4)
+                    .background(RoundedRectangle(cornerRadius: NotionTheme.radiusMD).fill(Color.inkSecondary.opacity(0.08)))
                 }
                 ForEach(vm.bills) { bill in billCard(bill) }
                 Color.clear.frame(height: 100)

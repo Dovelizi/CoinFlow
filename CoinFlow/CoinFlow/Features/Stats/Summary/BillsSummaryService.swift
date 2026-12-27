@@ -101,12 +101,13 @@ actor BillsSummaryService {
         )
 
         // 3. 阈值检查（force=false 时）
-        let totalRecords = snapshot.expenseCount + snapshot.incomeCount
-        if !force && totalRecords < Self.minRecordCount(for: kind) {
+        let expenseRecords = snapshot.expenseCount
+        if !force && expenseRecords < Self.minRecordCount(for: kind) {
             throw BillsSummaryServiceError.noData(
-                reason: "笔数 \(totalRecords) < 阈值 \(Self.minRecordCount(for: kind))"
+                reason: "支出笔数 \(expenseRecords) < 阈值 \(Self.minRecordCount(for: kind))"
             )
         }
+        let totalRecords = snapshot.expenseCount + snapshot.incomeCount
 
         // 4. LLM
         guard let llm = BillsSummaryLLMClient.active() else {

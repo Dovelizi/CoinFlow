@@ -36,6 +36,8 @@ struct SettingsView: View {
 
     @State private var biometricEnabled: Bool = false
     @State private var backTapEnabled: Bool = false
+    /// AA 分账功能开关（@AppStorage 实时驱动 MainTabView 显隐 AA 页签）
+    @AppStorage("features.aa_split_enabled_mirror") private var aaSplitEnabled: Bool = true
     @State private var voiceRequiredFields: Set<String> = ["amount", "occurred_at", "direction"]
     /// 流水列表统一布局选择（从段头切换器迁移到全局设置）
     @State private var recordsListLayout: RecordsLayout = .list
@@ -133,6 +135,11 @@ struct SettingsView: View {
                     showAppearancePage = true
                 }
             }
+            if ProcessInfo.processInfo.environment["COINFLOW_OPEN_CATEGORIES"] == "1" {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                    showCategoryManager = true
+                }
+            }
             #endif
         }
         .onChange(of: themeStore.lieflatSystem) { _ in
@@ -204,10 +211,23 @@ struct SettingsView: View {
 
     @ViewBuilder
     private var lieflatScrollBody: some View {
-        if embeddedInTab {
-            ScrollViewWithTabBarTracking { lieflatBody }
-        } else {
-            ScrollView { lieflatBody }
+        ScrollViewReader { proxy in
+            Group {
+                if embeddedInTab {
+                    ScrollViewWithTabBarTracking { lieflatBody }
+                } else {
+                    ScrollView { lieflatBody }
+                }
+            }
+            .onAppear {
+                #if DEBUG
+                if let anchor = ProcessInfo.processInfo.environment["COINFLOW_SETTINGS_ANCHOR"] {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                        proxy.scrollTo(anchor, anchor: .top)
+                    }
+                }
+                #endif
+            }
         }
     }
 
@@ -220,7 +240,7 @@ struct SettingsView: View {
             lieflatProfile
             lieflatAppearanceSection
             lieflatAccountSection
-            lieflatRecordSection
+            lieflatRecordSection.id("ledger")
             lieflatSyncSection
             lieflatAboutSection
             lieflatFooter
@@ -509,7 +529,7 @@ struct SettingsView: View {
                                   action: { showBackTapDoc = true })
                     lieflatHairline
                     Button {
-                        withAnimation(LieflatMotion.quarticOut) { voiceFieldsExpanded.toggle() }
+                        withAnimation(LieflatMotion.quarticOut(duration: 0.45)) { voiceFieldsExpanded.toggle() }
                     } label: {
                         HStack(spacing: 10) {
                             lieflatIconTitle(icon: .mic, title: "语音必填字段", subtitle: voiceFieldsSummary)
@@ -530,7 +550,7 @@ struct SettingsView: View {
                     }
                     lieflatHairline
                     Button {
-                        withAnimation(LieflatMotion.quarticOut) { recordsLayoutExpanded.toggle() }
+                        withAnimation(LieflatMotion.quarticOut(duration: 0.45)) { recordsLayoutExpanded.toggle() }
                     } label: {
                         HStack(spacing: 10) {
                             lieflatIconTitle(icon: .grid, title: "流水列表布局", subtitle: layoutLabel(recordsListLayout))
@@ -550,6 +570,24 @@ struct SettingsView: View {
                         .padding(.bottom, 12)
                         .transition(.opacity.combined(with: .move(edge: .top)))
                     }
+                    lieflatHairline
+                    Button {
+                        withAnimation(LieflatMotion.reveal(reduceMotion) ?? .default) {
+                            aaSplitEnabled.toggle()
+                        }
+                        settings.setBool(SettingsKey.aaSplitEnabled, aaSplitEnabled)
+                    } label: {
+                        HStack(spacing: 10) {
+                            lieflatIconTitle(icon: .aa,
+                                             title: "AA 分账",
+                                             subtitle: "关闭后隐藏 AA 分账页签与入口")
+                            Spacer(minLength: 8)
+                            lieflatSwitch(isOn: aaSplitEnabled)
+                        }
+                        .padding(.horizontal, 14).padding(.vertical, 12).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("启用 AA 分账")
                     lieflatHairline
                     lieflatNavRow(icon: .folder, title: "分类管理", accessibilityHint: "进入分类管理页") {
                         showCategoryManager = true
@@ -584,7 +622,7 @@ struct SettingsView: View {
     private func lieflatLayoutPill(_ l: RecordsLayout) -> some View {
         let active = recordsListLayout == l
         return Button {
-            withAnimation(LieflatMotion.quarticOut) {
+            withAnimation(LieflatMotion.quarticOut(duration: 0.45)) {
                 recordsListLayout = l
                 settings.set(key: SettingsKey.recordsListLayout, value: l.rawValue)
             }
@@ -619,7 +657,7 @@ struct SettingsView: View {
                 .frame(width: 20, height: 20)
                 .padding(3)
         }
-        .animation(LieflatMotion.quarticOut, value: isOn)
+        .animation(LieflatMotion.quarticOut(duration: 0.4), value: isOn)
     }
 
     private var lieflatSyncSection: some View {
@@ -664,7 +702,7 @@ struct SettingsView: View {
                     }
                     lieflatHairline
                     Button {
-                        withAnimation(LieflatMotion.quarticOut) { diagnosticsExpanded.toggle() }
+                        withAnimation(LieflatMotion.quarticOut(duration: 0.45)) { diagnosticsExpanded.toggle() }
                     } label: {
                         HStack(spacing: 10) {
                             lieflatIconTitle(icon: .pulse, title: "配置诊断")
@@ -958,6 +996,8 @@ struct SettingsView: View {
                 rowDivider
                 recordsLayoutRow
                 rowDivider
+                aasplitToggleRow
+                rowDivider
                 navRow(
                     icon: "folder",
                     title: "分类管理",
@@ -1119,6 +1159,34 @@ struct SettingsView: View {
             }
             .buttonStyle(.pressableSoft)
             .accessibilityLabel("查看 Back Tap 配置教程")
+        }
+    }
+
+    // MARK: - AA 分账开关（旧主题行样式）
+
+    private var aasplitToggleRow: some View {
+        Toggle(isOn: $aaSplitEnabled) {
+            HStack(spacing: NotionTheme.space5) {
+                Image(systemName: "person.2.fill")
+                    .font(.system(size: 16, weight: .regular))
+                    .foregroundStyle(themedIcon)
+                    .frame(width: 24)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("AA 分账")
+                        .font(NotionFont.body())
+                        .foregroundStyle(themeStore.isEnabled ? Color.white : Color.inkPrimary)
+                    Text("关闭后隐藏 AA 分账页签与入口")
+                        .font(NotionFont.micro())
+                        .foregroundStyle(themedTertiary)
+                }
+            }
+        }
+        .tint(themedTint)
+        .padding(.horizontal, NotionTheme.space5)
+        .padding(.vertical, 12)
+        .accessibilityLabel("启用 AA 分账")
+        .onChange(of: aaSplitEnabled) { newValue in
+            settings.setBool(SettingsKey.aaSplitEnabled, newValue)
         }
     }
 
@@ -1386,6 +1454,9 @@ struct SettingsView: View {
     private func loadFromStorage() {
         biometricEnabled = settings.bool(SettingsKey.biometricEnabled)
         backTapEnabled   = settings.bool(SettingsKey.backTapEnabled)
+        if let raw = settings.get(key: SettingsKey.aaSplitEnabled) {
+            aaSplitEnabled = ["true", "1", "yes"].contains(raw.lowercased())
+        }
         if let arr: [String] = settings.getJSON(key: SettingsKey.voiceRequiredFields, as: [String].self) {
             voiceRequiredFields = Set(arr)
         }

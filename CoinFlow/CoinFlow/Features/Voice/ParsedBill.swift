@@ -19,7 +19,7 @@ struct ParsedBill: Identifiable, Equatable {
     var occurredAt: Date?
     var amount: Decimal?
     var direction: BillDirection?
-    /// 分类名（必须 ∈ 用户已有分类名）；向导里最终绑回 Category.id
+    /// 分类名（优先复用已有分类；若无合适分类可由 LLM 提出新名称，入库前自动创建并绑回 Category.id）
     var categoryName: String?
     var note: String?
     /// M7-Fix23：商户类型（LLM 从截图识别：微信 / 支付宝 / 抖音 / 银行 / 其他）；
@@ -56,15 +56,15 @@ struct ParsedBill: Identifiable, Equatable {
         } else if required.contains("direction") {
             missing.insert("direction")
         }
-        // category：如果 LLM 给的 name 不在白名单就清掉让用户重选
+        // category：允许 LLM 返回新分类名（保存前会自动建类），只校验非空
         var copy = self
-        if let n = categoryName, !allowedCategories.contains(n) {
+        let trimmedName = categoryName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if trimmedName.isEmpty {
             copy.categoryName = nil
             if required.contains("category") { missing.insert("category") }
-        } else if copy.categoryName != nil {
+        } else {
+            copy.categoryName = trimmedName
             missing.remove("category")
-        } else if required.contains("category") {
-            missing.insert("category")
         }
         copy.missingFields = missing
         return copy

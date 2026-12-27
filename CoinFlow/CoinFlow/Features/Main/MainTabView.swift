@@ -13,6 +13,7 @@ import SwiftUI
 enum AppTab: String, CaseIterable, Hashable {
     case home    = "首页"
     case records = "账单"
+    case ai      = "AI 记账"
     case aaSplit = "AA"
     case stats   = "统计"
     case me      = "我的"
@@ -21,6 +22,7 @@ enum AppTab: String, CaseIterable, Hashable {
         switch self {
         case .home:    return "house"
         case .records: return "list.bullet.rectangle.portrait"
+        case .ai:      return "sparkles"
         case .aaSplit: return "person.2"
         case .stats:   return "chart.pie"
         case .me:      return "person.circle"
@@ -31,6 +33,7 @@ enum AppTab: String, CaseIterable, Hashable {
         switch self {
         case .home:    return "house.fill"
         case .records: return "list.bullet.rectangle.portrait.fill"
+        case .ai:      return "sparkles"
         case .aaSplit: return "person.2.fill"
         case .stats:   return "chart.pie.fill"
         case .me:      return "person.circle.fill"
@@ -63,6 +66,13 @@ struct MainTabView: View {
     @StateObject private var tabBarVisibility = TabBarVisibility()
     @EnvironmentObject private var amountTint: AmountTintStore
     @ObservedObject private var lieflatStore = LGAThemeStore.shared
+    /// AA 分账开关（UserDefaults 镜像，DB 权威值由 AppState.bootstrap 对齐）
+    @AppStorage("features.aa_split_enabled_mirror") private var aaSplitEnabled: Bool = true
+
+    /// 当前启用的 tab（关闭 AA 分账时移除 .aaSplit）
+    private var visibleTabs: [AppTab] {
+        aaSplitEnabled ? AppTab.allCases : AppTab.allCases.filter { $0 != .aaSplit }
+    }
 
     /// 每个 tab 在 tabbar 内部的水平位置（midX、width）
     @State private var tabFrames: [TabFrame] = []
@@ -95,6 +105,7 @@ struct MainTabView: View {
         switch raw.lowercased() {
         case "home": return .home
         case "records": return .records
+        case "ai": return .ai
         case "aa": return .aaSplit
         case "stats": return .stats
         case "me": return .me
@@ -104,7 +115,7 @@ struct MainTabView: View {
     #endif
 
     private var tabTransitionAnimation: Animation {
-        isLieflat ? Motion.respect(LieflatMotion.quarticOut) : Motion.respect(Motion.smooth)
+        isLieflat ? Motion.respect(LieflatMotion.quarticOut(duration: 0.55)) : Motion.respect(Motion.smooth)
     }
 
     var body: some View {
@@ -115,6 +126,8 @@ struct MainTabView: View {
                     HomeMainView(switchTab: { switchTo($0) }, coordinator: coordinator)
                 case .records:
                     RecordsListView(coordinator: coordinator)
+                case .ai:
+                    AIAccountView()
                 case .aaSplit:
                     NavigationStack {
                         AASplitListView(embedded: true)
@@ -165,11 +178,20 @@ struct MainTabView: View {
         .task {
             #if DEBUG
             if let raw = ProcessInfo.processInfo.environment["COINFLOW_INITIAL_TAB"],
-               let tab = Self.debugTab(raw), tab != .home {
+               let tab = Self.debugTab(raw), tab != .home,
+               (aaSplitEnabled || tab != .aaSplit) {
                 try? await Task.sleep(nanoseconds: 1_600_000_000)
                 selected = tab
             }
             #endif
+        }
+        .onChange(of: aaSplitEnabled) { enabled in
+            if !enabled {
+                tabFrames.removeAll { $0.tab == .aaSplit }
+                dragAnchorTab = dragAnchorTab == .aaSplit ? .home : dragAnchorTab
+                hoverTab = hoverTab == .aaSplit ? .home : hoverTab
+                if selected == .aaSplit { switchTo(.home) }
+            }
         }
         // 全局订阅 ScreenshotInbox：快捷指令 Intent 把截图放剪贴板后，CoinFlowApp
         // 在 scenePhase==.active 时通过 imageSubject 发布；这里在 MainTabView 根层订阅，
@@ -214,8 +236,9 @@ struct MainTabView: View {
     /// - 实际过渡由外层 .transition(.asymmetric(...)) + .animation(value: selected) 驱动
     private func switchTo(_ tab: AppTab) {
         guard tab != selected else { return }
-        if let from = AppTab.allCases.firstIndex(of: selected),
-           let to = AppTab.allCases.firstIndex(of: tab) {
+        guard visibleTabs.contains(tab) else { return }
+        if let from = visibleTabs.firstIndex(of: selected),
+           let to = visibleTabs.firstIndex(of: tab) {
             lastDirectionReversed = to < from
         }
         withAnimation(tabTransitionAnimation) {
@@ -230,8 +253,8 @@ struct MainTabView: View {
         // indicator 挂到 overlay —— 不受 fixedSize 锁死的 frame 限制，
         // 放大后可以自由凸出 tab bar 上下左右四个方向（参考图独立气泡视觉）
         // Liquid Glass 主题的 .glassEffect() 是前景层，indicator 必须在 overlay 中才能不被玻璃遮盖
-        HStack(spacing: NotionTheme.space3) {
-            ForEach(AppTab.allCases, id: \.self) { tab in
+        HStack(spacing: isLieflat && visibleTabs.count > 5 ? 2 : NotionTheme.space3) {
+            ForEach(visibleTabs, id: \.self) { tab in
                 tabItem(tab, selected: tab == effectiveSelectedTab)
                     .background(tabFrameReader(for: tab))
                     .onTapGesture {
@@ -239,7 +262,7 @@ struct MainTabView: View {
                     }
             }
         }
-        .padding(.horizontal, NotionTheme.space4)
+        .padding(.horizontal, isLieflat && visibleTabs.count > 5 ? 12 : NotionTheme.space4)
         .padding(.vertical, NotionTheme.space4)
         .appTabPillBackground()
         .contentShape(Capsule())
@@ -250,7 +273,7 @@ struct MainTabView: View {
                 .allowsHitTesting(false)
         )
         .onPreferenceChange(TabFramesKey.self) { frames in
-            self.tabFrames = frames
+            self.tabFrames = frames.filter { aaSplitEnabled || $0.tab != .aaSplit }
         }
         // 拖拽手势：UIKit 桥接，避免 .glassEffect(.interactive) 吞 SwiftUI gesture
         .background(
@@ -404,7 +427,7 @@ struct MainTabView: View {
         if let nearest = nearestTab(forIndicatorMidX: x), nearest != hoverTab {
             // hoverTab 切换走轻 spring，让 tab item 的宽态/窄态平滑变形
             withAnimation(isLieflat
-                          ? Motion.respect(LieflatMotion.quarticOut(duration: 0.22))
+                          ? Motion.respect(LieflatMotion.quarticOut(duration: 0.45))
                           : .spring(response: 0.28, dampingFraction: 0.86)) {
                 hoverTab = nearest
             }
@@ -483,6 +506,7 @@ struct MainTabView: View {
     @ViewBuilder
     private func lieflatTabItem(_ tab: AppTab, selected: Bool) -> some View {
         let palette = LieflatPalette.current
+        let compact = visibleTabs.count > 5
         if selected {
             HStack(spacing: 6) {
                 LieflatIcon(name: .tab(tab),
@@ -495,7 +519,7 @@ struct MainTabView: View {
                     .fontWeight(.semibold)
                     .foregroundStyle(palette.onInverse)
             }
-            .padding(.horizontal, 18)
+            .padding(.horizontal, compact ? 14 : 18)
             .padding(.vertical, 10)
             .background(
                 Capsule(style: .continuous).fill(palette.inverseFill)
@@ -506,9 +530,9 @@ struct MainTabView: View {
             LieflatIcon(name: .tab(tab),
                         size: 20,
                         color: palette.inkSecondary,
-                        hairColor: palette.inkTertiary,
-                        slotColor: palette.bg)
-                .padding(.horizontal, NotionTheme.space6)
+                hairColor: palette.inkTertiary,
+                slotColor: palette.bg)
+                .padding(.horizontal, compact ? 11 : NotionTheme.space6)
                 .padding(.vertical, 10)
                 .contentShape(Rectangle())
                 .accessibilityLabel(tab.rawValue)

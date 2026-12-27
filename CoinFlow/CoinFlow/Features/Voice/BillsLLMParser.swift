@@ -145,10 +145,8 @@ final class BillsLLMParser {
             if requiredFields.contains("category"),    catName == nil {
                 missing.insert("category")
             }
-            let catFinal = catName.flatMap { allowedCategories.contains($0) ? $0 : nil }
-            if requiredFields.contains("category"), catFinal == nil {
-                missing.insert("category")
-            }
+            let trimmedCat = catName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let catFinal = trimmedCat.isEmpty ? nil : trimmedCat
             return ParsedBill(
                 id: UUID().uuidString,
                 occurredAt: date,
@@ -275,8 +273,9 @@ final class BillsLLMParser {
                 guard let d = dto.direction else { return nil }
                 return BillDirection(rawValue: d)
             }()
-            // category 白名单（"其他"是 LLM 兜底返回值，只有当用户白名单里确实有"其他"才保留）
-            let catFinal = dto.category.flatMap { allowedCategories.contains($0) ? $0 : nil }
+            // category：允许新分类名（优先已有分类，无合适分类时由 LLM 提出新名并自动建类）
+            let trimmedCat = dto.category?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let catFinal = trimmedCat.isEmpty ? nil : trimmedCat
 
             // M7-Fix23：merchant_type 白名单校验，非枚举值归"其他"；nil 保持 nil（不强填）
             let allowedMerchants: Set<String> = ["微信", "支付宝", "抖音", "银行", "其他"]

@@ -103,6 +103,9 @@ enum SettingsKey {
     /// 但不再 fire SyncTrigger；用户重新打开后会一次性把积压的 pending 推上去）。
     /// 默认 true。
     static let syncAutoEnabled     = "sync.auto_enabled"
+    /// AA 分账功能开关：false 时隐藏 AA 分账页签与入口。默认 true（兼容既有用户）。
+    /// UserDefaults 镜像 `features.aa_split_enabled_mirror`。
+    static let aaSplitEnabled      = "features.aa_split_enabled"
 }
 
 // MARK: - 便捷 API（Bool / String 常用值）

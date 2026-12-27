@@ -40,11 +40,15 @@ struct IconPickerView: View {
     @State private var query: String = ""
     @State private var selectedGroup: String = "全部"
     @FocusState private var searchFocused: Bool
+    @ObservedObject private var themeStore = LGAThemeStore.shared
+
+    private var isLieflat: Bool { LGAThemeRuntime.isLieflat }
 
     private let columns: [GridItem] = Array(repeating: GridItem(.flexible(), spacing: 8), count: 6)
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let p = LieflatPalette.current
+        return VStack(alignment: .leading, spacing: 12) {
             searchBar
             chipRow
             ScrollView(showsIndicators: false) {
@@ -55,8 +59,9 @@ struct IconPickerView: View {
                     } else {
                         VStack(alignment: .leading, spacing: 8) {
                             Text("找到 \(hits.count) 个图标")
-                                .font(NotionFont.micro())
-                                .foregroundStyle(Color.inkTertiary)
+                                .font(isLieflat ? LieflatFont.eyebrow(9.5) : NotionFont.micro())
+                                .tracking(isLieflat ? 1.1 : 0)
+                                .foregroundStyle(isLieflat ? p.inkTertiary : Color.inkTertiary)
                                 .padding(.top, 4)
                             grid(icons: hits)
                         }
@@ -67,8 +72,9 @@ struct IconPickerView: View {
                         ForEach(CategoryIconLibrary.groups) { group in
                             VStack(alignment: .leading, spacing: 8) {
                                 Text(group.title)
-                                    .font(NotionFont.micro())
-                                    .foregroundStyle(Color.inkTertiary)
+                                    .font(isLieflat ? LieflatFont.eyebrow(9.5) : NotionFont.micro())
+                                    .tracking(isLieflat ? 1.1 : 0)
+                                    .foregroundStyle(isLieflat ? p.inkTertiary : Color.inkTertiary)
                                 grid(icons: group.icons)
                             }
                         }
@@ -88,13 +94,18 @@ struct IconPickerView: View {
     // MARK: - 搜索栏
 
     private var searchBar: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 13))
-                .foregroundStyle(Color.inkTertiary)
+        let p = LieflatPalette.current
+        return HStack(spacing: 8) {
+            if isLieflat {
+                LieflatIcon(name: .search, size: 15, color: p.inkTertiary, hairColor: p.inkFaint)
+            } else {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 13))
+                    .foregroundStyle(Color.inkTertiary)
+            }
             TextField("搜索图标 / 输入「咖啡」「打车」", text: $query)
-                .font(NotionFont.body())
-                .foregroundStyle(Color.inkPrimary)
+                .font(isLieflat ? LieflatFont.bodyRegular(14) : NotionFont.body())
+                .foregroundStyle(isLieflat ? p.ink : Color.inkPrimary)
                 .focused($searchFocused)
                 .submitLabel(.done)
                 .onSubmit { searchFocused = false }
@@ -105,20 +116,35 @@ struct IconPickerView: View {
                     query = ""
                     searchFocused = true
                 } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 14))
-                        .foregroundStyle(Color.inkTertiary)
+                    if isLieflat {
+                        Text("清除")
+                            .font(LieflatFont.micro(10))
+                            .foregroundStyle(p.inkSecondary)
+                    } else {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 14))
+                            .foregroundStyle(Color.inkTertiary)
+                    }
                 }
-                .buttonStyle(.pressableSoft)
+                .buttonStyle(.plain)
                 .accessibilityLabel("清空搜索")
             }
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 9)
-        .background(
-            RoundedRectangle(cornerRadius: NotionTheme.radiusLG)
-                .fill(Color.hoverBg.opacity(0.5))
-        )
+        .padding(.vertical, isLieflat ? 10 : 9)
+        .background {
+            if isLieflat {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(p.card)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .strokeBorder(p.hairline, lineWidth: 1)
+                    )
+            } else {
+                RoundedRectangle(cornerRadius: NotionTheme.radiusLG)
+                    .fill(Color.hoverBg.opacity(0.5))
+            }
+        }
     }
 
     // MARK: - 分组 chip
@@ -138,31 +164,59 @@ struct IconPickerView: View {
     @ViewBuilder
     private func chip(title: String, isFirst: Bool = false) -> some View {
         let active = (selectedGroup == title) && query.isEmpty
-        Button {
-            withAnimation(Motion.smooth) {
-                selectedGroup = title
-                if !query.isEmpty {
-                    query = ""    // 切 chip 自动清空搜索
+        let p = LieflatPalette.current
+        if isLieflat {
+            Button {
+                Haptics.select()
+                withAnimation(LieflatMotion.quarticOut(duration: 0.35)) {
+                    selectedGroup = title
+                    if !query.isEmpty { query = "" }
                 }
+            } label: {
+                Text(title)
+                    .font(active ? LieflatFont.headline(12) : LieflatFont.small(12))
+                    .foregroundStyle(active ? p.bg : p.inkSecondary)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(
+                        Capsule(style: .continuous)
+                            .fill(active ? p.ink : p.card)
+                    )
+                    .overlay(
+                        Capsule(style: .continuous)
+                            .strokeBorder(active ? Color.clear : p.hairline, lineWidth: 1)
+                    )
             }
-        } label: {
-            Text(title)
-                .font(.custom("PingFangSC-Regular", size: 12))
-                .foregroundStyle(active ? Color.inkPrimary : Color.inkSecondary)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(
-                    Capsule()
-                        .fill(active ? Color(hex: tintColorHex).opacity(0.18) : Color.hoverBg.opacity(0.5))
-                )
-                .overlay(
-                    Capsule()
-                        .stroke(active ? Color(hex: tintColorHex) : Color.clear, lineWidth: 1)
-                )
+            .buttonStyle(.plain)
+            .accessibilityLabel("分类 \(title)")
+            .accessibilityAddTraits(active ? .isSelected : [])
+        } else {
+            Button {
+                withAnimation(Motion.smooth) {
+                    selectedGroup = title
+                    if !query.isEmpty {
+                        query = ""    // 切 chip 自动清空搜索
+                    }
+                }
+            } label: {
+                Text(title)
+                    .font(.custom("PingFangSC-Regular", size: 12))
+                    .foregroundStyle(active ? Color.inkPrimary : Color.inkSecondary)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(
+                        Capsule()
+                            .fill(active ? Color(hex: tintColorHex).opacity(0.18) : Color.hoverBg.opacity(0.5))
+                    )
+                    .overlay(
+                        Capsule()
+                            .stroke(active ? Color(hex: tintColorHex) : Color.clear, lineWidth: 1)
+                    )
+            }
+            .buttonStyle(.pressableSoft)
+            .accessibilityLabel("分类 \(title)")
+            .accessibilityAddTraits(active ? .isSelected : [])
         }
-        .buttonStyle(.pressableSoft)
-        .accessibilityLabel("分类 \(title)")
-        .accessibilityAddTraits(active ? .isSelected : [])
     }
 
     // MARK: - 网格
@@ -175,47 +229,89 @@ struct IconPickerView: View {
         }
     }
 
+    @ViewBuilder
     private func cell(_ ic: CategoryIcon) -> some View {
         let active = selected == ic.systemName
-        let tint = Color(hex: tintColorHex)
-        return Button {
-            selected = ic.systemName
-            Haptics.select()
-        } label: {
-            ZStack {
-                RoundedRectangle(cornerRadius: NotionTheme.radiusMD)
-                    .fill(active ? tint.opacity(0.18) : Color.hoverBg.opacity(0.5))
-                Image(systemName: ic.systemName)
-                    .font(.system(size: 17))
-                    .foregroundStyle(active ? tint : Color.inkSecondary)
-                    .symbolRenderingMode(.monochrome)
+        if isLieflat {
+            let p = LieflatPalette.current
+            Button {
+                selected = ic.systemName
+                Haptics.select()
+            } label: {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(active ? p.ink : p.card)
+                    Image(systemName: ic.systemName)
+                        .font(.system(size: 17, weight: .medium))
+                        .foregroundStyle(active ? p.bg : p.inkSecondary)
+                        .symbolRenderingMode(.monochrome)
+                }
+                .frame(height: 44)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(active ? Color.clear : p.hairline, lineWidth: 1)
+                )
             }
-            .frame(height: 44)
-            .overlay(
-                RoundedRectangle(cornerRadius: NotionTheme.radiusMD)
-                    .stroke(active ? tint : Color.clear, lineWidth: 1.5)
-            )
+            .buttonStyle(.plain)
+            .accessibilityLabel("图标 \(ic.aliases.first ?? ic.systemName)")
+            .accessibilityAddTraits(active ? .isSelected : [])
+        } else {
+            let tint = Color(hex: tintColorHex)
+            Button {
+                selected = ic.systemName
+                Haptics.select()
+            } label: {
+                ZStack {
+                    RoundedRectangle(cornerRadius: NotionTheme.radiusMD)
+                        .fill(active ? tint.opacity(0.18) : Color.hoverBg.opacity(0.5))
+                    Image(systemName: ic.systemName)
+                        .font(.system(size: 17))
+                        .foregroundStyle(active ? tint : Color.inkSecondary)
+                        .symbolRenderingMode(.monochrome)
+                }
+                .frame(height: 44)
+                .overlay(
+                    RoundedRectangle(cornerRadius: NotionTheme.radiusMD)
+                        .stroke(active ? tint : Color.clear, lineWidth: 1.5)
+                )
+            }
+            .buttonStyle(.pressableSoft)
+            .accessibilityLabel("图标 \(ic.aliases.first ?? ic.systemName)")
+            .accessibilityAddTraits(active ? .isSelected : [])
         }
-        .buttonStyle(.pressableSoft)
-        .accessibilityLabel("图标 \(ic.aliases.first ?? ic.systemName)")
-        .accessibilityAddTraits(active ? .isSelected : [])
     }
 
     // MARK: - 空态
 
+    @ViewBuilder
     private var emptyState: some View {
-        VStack(spacing: 8) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 28))
-                .foregroundStyle(Color.inkTertiary)
-            Text("没有匹配「\(query)」的图标")
-                .font(NotionFont.body())
-                .foregroundStyle(Color.inkSecondary)
-            Text("试试搜「咖啡」「打车」「健身」")
-                .font(NotionFont.micro())
-                .foregroundStyle(Color.inkTertiary)
+        let p = LieflatPalette.current
+        if isLieflat {
+            VStack(spacing: 8) {
+                LieflatIcon(name: .search, size: 32, color: p.inkTertiary, hairColor: p.inkFaint)
+                Text("没有匹配「\(query)」的图标")
+                    .font(LieflatFont.small(13))
+                    .foregroundStyle(p.inkSecondary)
+                Text("试试搜「咖啡」「打车」「健身」")
+                    .font(LieflatFont.micro(10))
+                    .foregroundStyle(p.inkTertiary)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 36)
+        } else {
+            VStack(spacing: 8) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 28))
+                    .foregroundStyle(Color.inkTertiary)
+                Text("没有匹配「\(query)」的图标")
+                    .font(NotionFont.body())
+                    .foregroundStyle(Color.inkSecondary)
+                Text("试试搜「咖啡」「打车」「健身」")
+                    .font(NotionFont.micro())
+                    .foregroundStyle(Color.inkTertiary)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 36)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 36)
     }
 }

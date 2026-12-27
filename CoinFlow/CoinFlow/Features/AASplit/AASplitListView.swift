@@ -194,7 +194,7 @@ struct AASplitListView: View {
                     let active = vm.filter == f
                     Button {
                         Haptics.select()
-                        withAnimation(LieflatMotion.quarticOut) { vm.filter = f }
+                        withAnimation(LieflatMotion.quarticOut(duration: 0.45)) { vm.filter = f }
                     } label: {
                         Text(f.displayName)
                             .font(active ? LieflatFont.headline(11.5) : LieflatFont.body(11.5))
@@ -241,7 +241,7 @@ struct AASplitListView: View {
                 .opacity(lieflatShown ? 1 : 0)
                 .offset(y: lieflatShown ? 0 : 10)
                 .animation(
-                    LieflatMotion.reveal(reduceMotion, delay: LieflatMotion.staggerDelay(idx, step: 0.05, max: 8), duration: 0.4),
+                    LieflatMotion.reveal(reduceMotion, delay: LieflatMotion.staggerDelay(idx, step: 0.075, max: 8), duration: 0.7),
                     value: lieflatShown
                 )
             }
@@ -362,7 +362,7 @@ struct AASplitListView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .opacity(lieflatShown ? 1 : 0)
-        .animation(LieflatMotion.reveal(reduceMotion, duration: 0.35), value: lieflatShown)
+        .animation(LieflatMotion.reveal(reduceMotion, duration: 0.65), value: lieflatShown)
     }
 
     private var subtitle: String {

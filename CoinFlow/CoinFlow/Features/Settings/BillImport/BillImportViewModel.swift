@@ -8,6 +8,7 @@ final class BillImportViewModel: ObservableObject {
     @Published var selectedIds: Set<UUID> = []
     @Published var isLoading = false
     @Published var parseProgress: ParseProgress?
+    @Published var classifyProgress: ParseProgress?
     @Published var errorMessage: String?
     @Published var importComplete = false
     @Published var importedCount = 0
@@ -53,15 +54,39 @@ final class BillImportViewModel: ObservableObject {
                     importResult.bills[i].categoryId = catId
                 }
 
+                let billCount = importResult.bills.count
+                await MainActor.run {
+                    self.classifyProgress = ParseProgress(parsed: 0, total: max(billCount, 1))
+                }
+                let suggestions = await BillImportLLMClassifier.classify(
+                    bills: importResult.bills,
+                    categories: cats,
+                    onProgress: { [weak self] done, total in
+                        await MainActor.run {
+                            self?.classifyProgress = ParseProgress(parsed: done, total: total)
+                        }
+                    }
+                )
+                if !suggestions.isEmpty {
+                    for (idx, rawName) in suggestions where importResult.bills.indices.contains(idx) {
+                        let bill = importResult.bills[idx]
+                        if let ensured = SQLiteCategoryRepository.shared.ensureCategory(name: rawName, kind: bill.direction) {
+                            importResult.bills[idx].categoryId = ensured.id
+                        }
+                    }
+                }
+
                 await MainActor.run {
                     self.result = importResult
                     self.parseProgress = nil
+                    self.classifyProgress = nil
                     self.selectedIds = Set(importResult.bills.filter { !$0.isDuplicate }.map(\.id))
                     self.isLoading = false
                 }
             } catch {
                 await MainActor.run {
                     self.parseProgress = nil
+                    self.classifyProgress = nil
                     self.errorMessage = error.localizedDescription
                     self.isLoading = false
                 }

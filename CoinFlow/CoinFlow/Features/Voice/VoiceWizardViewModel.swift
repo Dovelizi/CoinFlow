@@ -236,7 +236,7 @@ final class VoiceWizardViewModel: ObservableObject {
             allowedCategories: allowed,
             requiredFields: requiredFields
         )
-        let parsed = parseResult.bills
+        let parsed = ensureCategories(in: parseResult.bills)
         // M7-Fix12：空账单 = LLM 判定"非账单 / 无金额"或规则引擎未提取出金额
         // → 跳过 wizard，直接进入 failed 态提示用户重试
         guard let firstBill = parsed.first else {
@@ -323,7 +323,7 @@ final class VoiceWizardViewModel: ObservableObject {
             requiredFields: requiredFields,
             source: .ocr
         )
-        let parsed = parseResult.bills
+        let parsed = ensureCategories(in: parseResult.bills)
         guard let firstBill = parsed.first else {
             phase = .manual
             return
@@ -416,7 +416,7 @@ final class VoiceWizardViewModel: ObservableObject {
                   let occurredAt = bill.occurredAt,
                   let direction = bill.direction,
                   let catName = bill.categoryName,
-                  let category = resolveCategory(direction: direction, name: catName) else {
+                  let category = resolveOrCreateCategory(direction: direction, name: catName) else {
                 bumpSessionError("笔 \(bill.id.prefix(8)) 字段不全，跳过入库")
                 continue
             }
@@ -495,7 +495,7 @@ final class VoiceWizardViewModel: ObservableObject {
                   let occurredAt = bill.occurredAt,
                   let direction = bill.direction,
                   let catName = bill.categoryName,
-                  let category = resolveCategory(direction: direction, name: catName) else {
+                  let category = resolveOrCreateCategory(direction: direction, name: catName) else {
                 bumpSessionError("笔 \(bill.id.prefix(8)) 字段不全，跳过入库")
                 continue
             }
@@ -589,6 +589,41 @@ final class VoiceWizardViewModel: ObservableObject {
         if let groups = try? SQLiteBillGroupRepository.shared.list(includeDeleted: false) {
             selectedBillGroup = groups.first { $0.id == DefaultSeeder.defaultBillGroupId }
         }
+    }
+
+    /// 解析结果里的新分类名自动落库，并把同名分类规范化（大小写/空白统一）。
+    private func ensureCategories(in bills: [ParsedBill]) -> [ParsedBill] {
+        var changed = false
+        var output = bills
+        for i in output.indices {
+            guard let dir = output[i].direction,
+                  let raw = output[i].categoryName?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !raw.isEmpty else { continue }
+            let kind: CategoryKind = dir == .expense ? .expense : .income
+            if let cat = SQLiteCategoryRepository.shared.ensureCategory(name: raw, kind: kind) {
+                if output[i].categoryName != cat.name {
+                    output[i].categoryName = cat.name
+                    changed = true
+                }
+            } else if output[i].categoryName != raw {
+                output[i].categoryName = raw
+                changed = true
+            }
+        }
+        if changed || !output.isEmpty {
+            loadCategoryWhitelist()
+        }
+        return output
+    }
+
+    private func resolveOrCreateCategory(direction: BillDirection, name: String) -> Category? {
+        if let existing = resolveCategory(direction: direction, name: name) { return existing }
+        let kind: CategoryKind = direction == .expense ? .expense : .income
+        guard let cat = SQLiteCategoryRepository.shared.ensureCategory(name: name, kind: kind) else {
+            return nil
+        }
+        loadCategoryWhitelist()
+        return cat
     }
 
     private func loadCategoryWhitelist() {

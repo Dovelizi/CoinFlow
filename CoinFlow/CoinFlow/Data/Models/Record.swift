@@ -14,6 +14,7 @@ enum RecordSource: String, Codable {
     case ocrLLM        = "ocr_llm"
     case voiceLocal    = "voice_local"
     case voiceCloud    = "voice_cloud"
+    case ai            = "ai_chat"
 }
 
 /// 同步状态。

@@ -1262,7 +1262,12 @@ struct CaptureConfirmView: View {
                 vm.setDirection(kind)
             }
         }
-        if let catName = first.categoryName {
+        if let rawCatName = first.categoryName?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !rawCatName.isEmpty {
+            // LLM 可以返回新分类名：先确保落库，再刷新可选列表并选中
+            let ensured = SQLiteCategoryRepository.shared.ensureCategory(name: rawCatName, kind: vm.direction)
+            let catName = ensured?.name ?? rawCatName
+            vm.reloadCategories()
             if let matched = vm.availableCategories.first(where: { $0.name == catName }) {
                 vm.selectedCategory = matched
             }

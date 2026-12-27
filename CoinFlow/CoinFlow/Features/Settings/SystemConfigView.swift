@@ -2,9 +2,8 @@
 //  CoinFlow
 //
 //  系统配置页面（用户在 App 内编辑运行时参数）。
-//  - 飞书：App ID + App Secret（必填，决定云同步可用性）
-//  - 文本 LLM：Provider + BaseURL + Model + API Key（必填，决定语音/OCR 多笔解析）
-//  - 视觉 LLM：Provider + BaseURL + Model + API Key（必填，决定 OCR 截图识别第 3 档）
+//  - DeepSeek：全 App 统一模型；API Key + 从 /models 实时拉取的模型列表
+//  - 飞书：App ID + App Secret（决定云同步可用性）
 //
 //  保存策略：用户编辑时仅更新本地 @State；点击右上角「保存」时统一写入
 //  SystemConfigStore（Keychain + UserDefaults）并发出变更通知。
@@ -15,6 +14,7 @@ struct SystemConfigView: View {
 
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var themeStore = LGAThemeStore.shared
+    @ObservedObject private var modelRegistry = DeepSeekModelRegistry.shared
 
     private let store = SystemConfigStore.shared
 
@@ -34,34 +34,23 @@ struct SystemConfigView: View {
     @State private var generatedBitableURL: String = ""
     @State private var copyToast: String? = nil
 
-    // MARK: - 文本 LLM
+    // MARK: - DeepSeek 统一模型
 
-    @State private var textProvider: SystemTextProvider = .stub
-    @State private var textBaseURL: String = ""
-    @State private var textModel: String = ""
+    @State private var textModel: String = DeepSeekModelRegistry.currentModelID()
     @State private var textAPIKey: String = ""
     @State private var showTextKey: Bool = false
-
-    // MARK: - 视觉 LLM
-
-    @State private var visionProvider: SystemVisionProvider = .stub
-    @State private var visionBaseURL: String = ""
-    @State private var visionModel: String = ""
-    @State private var visionAPIKey: String = ""
-    @State private var showVisionKey: Bool = false
 
     // MARK: - 保存反馈
 
     @State private var savedToast: Bool = false
 
-    // MARK: - 焦点管理（用于「完成」按钮 / 点击空白收起键盘）
+    // MARK: - 焦点管理
 
     private enum Field: Hashable {
         case feishuAppID, feishuAppSecret
         case feishuOwnerOpenID
         case feishuAppToken, feishuTableId, feishuBitableURL
-        case textBaseURL, textModel, textAPIKey
-        case visionBaseURL, visionModel, visionAPIKey
+        case textAPIKey
     }
 
     @FocusState private var focusedField: Field?
@@ -75,9 +64,8 @@ struct SystemConfigView: View {
                 navBar
                 ScrollView {
                     VStack(spacing: NotionTheme.space6) {
+                        deepseekSection
                         feishuSection
-                        textLLMSection
-                        visionLLMSection
                         descriptionFooter
                     }
                     .padding(NotionTheme.space5)
@@ -92,7 +80,6 @@ struct SystemConfigView: View {
             loadFromStore()
         }
         .onReceive(NotificationCenter.default.publisher(for: FeishuConfig.bitableMetadataDidChange)) { _ in
-            // App 在后台/其他页面触发了重建表 → 实时刷新只读展示字段
             generatedAppToken = FeishuConfig.bitableAppToken ?? ""
             generatedTableId  = FeishuConfig.billsTableId ?? ""
             generatedBitableURL = FeishuConfig.bitableURL ?? ""
@@ -141,6 +128,125 @@ struct SystemConfigView: View {
                 .frame(height: NotionTheme.borderWidth)
         }
     }
+
+    // MARK: - DeepSeek 统一模型
+
+    private var deepseekSection: some View {
+        SettingsSection(title: "DeepSeek 模型（全 App 统一）", icon: "text.bubble") {
+            VStack(spacing: 0) {
+                secureFieldRow(label: "API Key",
+                               placeholder: "sk-xxxxxxxx",
+                               text: $textAPIKey,
+                               isVisible: $showTextKey,
+                               field: .textAPIKey)
+                rowDivider
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 10) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("最新 Flash")
+                                .font(NotionFont.small())
+                                .foregroundStyle(themeStore.isEnabled ? LGATheme.textSecondary : Color.inkSecondary)
+                            Text(currentModelTitle)
+                                .font(NotionFont.body())
+                                .foregroundStyle(themeStore.isEnabled ? Color.white : Color.inkPrimary)
+                        }
+                        Spacer()
+                        Button {
+                            focusedField = nil
+                            Task { await refreshModelsFromKey() }
+                        } label: {
+                            if modelRegistry.isLoading {
+                                ProgressView().controlSize(.small)
+                            } else {
+                                Text("实时刷新")
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(themeStore.isEnabled ? Color.white : Color.accentBlue)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(modelRegistry.isLoading)
+                        .accessibilityLabel("实时刷新模型列表")
+                    }
+                    if let err = modelRegistry.errorMessage {
+                        Text(err)
+                            .font(NotionFont.small())
+                            .foregroundStyle(Color.red.opacity(0.85))
+                    } else if let ts = modelRegistry.lastUpdated {
+                        Text("已从 DeepSeek /models 实时获取 · \(Self.timeFormatter.string(from: ts))")
+                            .font(.system(size: 11))
+                            .foregroundStyle(themeStore.isEnabled ? LGATheme.textSecondary : Color.inkTertiary)
+                    } else {
+                        Text("保存或刷新后，将从 DeepSeek /models 实时拉取模型列表")
+                            .font(.system(size: 11))
+                            .foregroundStyle(themeStore.isEnabled ? LGATheme.textSecondary : Color.inkTertiary)
+                    }
+                }
+                .padding(.horizontal, NotionTheme.space5)
+                .padding(.vertical, 12)
+                if !modelRegistry.models.isEmpty {
+                    rowDivider
+                    VStack(spacing: 0) {
+                        ForEach(modelRegistry.models) { model in
+                            Button {
+                                modelRegistry.select(model)
+                                textModel = model.id
+                            } label: {
+                                HStack(spacing: 8) {
+                                    LieflatIcon(name: model.isFlash ? .stats : .records,
+                                                size: 16,
+                                                color: themeStore.isEnabled ? Color.white : Color.inkPrimary)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(model.displayName)
+                                            .font(NotionFont.body())
+                                            .foregroundStyle(themeStore.isEnabled ? Color.white : Color.inkPrimary)
+                                            .lineLimit(1)
+                                        Text(model.id)
+                                            .font(.system(size: 11, design: .monospaced))
+                                            .foregroundStyle(themeStore.isEnabled ? LGATheme.textSecondary : Color.inkTertiary)
+                                    }
+                                    Spacer()
+                                    if !model.badge.isEmpty {
+                                        Text(model.badge)
+                                            .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                                            .foregroundStyle(themeStore.isEnabled ? LGATheme.textSecondary : Color.inkSecondary)
+                                            .padding(.horizontal, 6)
+                                            .padding(.vertical, 2)
+                                            .overlay(Capsule().stroke(themeStore.isEnabled ? Color.white.opacity(0.18) : Color.divider, lineWidth: 1))
+                                    }
+                                    if model.id == modelRegistry.selectedModelID {
+                                        Image(systemName: "checkmark")
+                                            .font(.system(size: 12, weight: .semibold))
+                                            .foregroundStyle(themeStore.isEnabled ? Color.white : Color.accentBlue)
+                                    }
+                                }
+                                .padding(.horizontal, NotionTheme.space5)
+                                .padding(.vertical, 11)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var currentModelTitle: String {
+        let id = modelRegistry.selectedModelID.isEmpty ? textModel : modelRegistry.selectedModelID
+        if let m = modelRegistry.models.first(where: { $0.id == id }) {
+            return m.displayTitle
+        }
+        let badge = DeepSeekModelRegistry.latestFlashBadge()
+        let fallbackName = id.isEmpty ? "deepseek-flash" : id
+        return badge.isEmpty ? fallbackName : "\(fallbackName)（\(badge)）"
+    }
+
+    private static let timeFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "zh_CN")
+        f.dateFormat = "HH:mm"
+        return f
+    }()
 
     // MARK: - 飞书
 
@@ -205,7 +311,6 @@ struct SystemConfigView: View {
         .buttonStyle(.plain)
     }
 
-    /// 既可编辑又带「复制」按钮的行：用于 App Token / Table ID / 多维表格 URL。
     private func editableValueRow(label: String,
                                   placeholder: String,
                                   text: Binding<String>,
@@ -251,89 +356,6 @@ struct SystemConfigView: View {
         }
     }
 
-    // MARK: - 文本 LLM
-
-    private var textLLMSection: some View {
-        SettingsSection(title: "文本 LLM（语音/多笔解析）", icon: "text.bubble") {
-            VStack(spacing: 0) {
-                providerPickerRow(
-                    label: "服务商",
-                    selection: Binding(
-                        get: { textProvider },
-                        set: { newValue in
-                            // 切换 provider 时若用户尚未填，自动用默认 baseURL/model
-                            if textBaseURL.isEmpty || textBaseURL == textProvider.defaultBaseURL {
-                                textBaseURL = newValue.defaultBaseURL
-                            }
-                            if textModel.isEmpty || textModel == textProvider.defaultModel {
-                                textModel = newValue.defaultModel
-                            }
-                            textProvider = newValue
-                        }),
-                    options: SystemTextProvider.allCases.map { ($0, $0.displayName) }
-                )
-                rowDivider
-                fieldRow(label: "BaseURL",
-                         placeholder: textProvider.defaultBaseURL,
-                         text: $textBaseURL,
-                         keyboard: .URL,
-                         field: .textBaseURL)
-                rowDivider
-                fieldRow(label: "模型名称",
-                         placeholder: textProvider.defaultModel,
-                         text: $textModel,
-                         field: .textModel)
-                rowDivider
-                secureFieldRow(label: "API Key",
-                               placeholder: "sk-xxxxxxxx",
-                               text: $textAPIKey,
-                               isVisible: $showTextKey,
-                               field: .textAPIKey)
-            }
-        }
-    }
-
-    // MARK: - 视觉 LLM
-
-    private var visionLLMSection: some View {
-        SettingsSection(title: "视觉 LLM（截图记账识别）", icon: "eye") {
-            VStack(spacing: 0) {
-                providerPickerRow(
-                    label: "服务商",
-                    selection: Binding(
-                        get: { visionProvider },
-                        set: { newValue in
-                            if visionBaseURL.isEmpty || visionBaseURL == visionProvider.defaultBaseURL {
-                                visionBaseURL = newValue.defaultBaseURL
-                            }
-                            if visionModel.isEmpty || visionModel == visionProvider.defaultModel {
-                                visionModel = newValue.defaultModel
-                            }
-                            visionProvider = newValue
-                        }),
-                    options: SystemVisionProvider.allCases.map { ($0, $0.displayName) }
-                )
-                rowDivider
-                fieldRow(label: "BaseURL",
-                         placeholder: visionProvider.defaultBaseURL,
-                         text: $visionBaseURL,
-                         keyboard: .URL,
-                         field: .visionBaseURL)
-                rowDivider
-                fieldRow(label: "模型名称",
-                         placeholder: visionProvider.defaultModel,
-                         text: $visionModel,
-                         field: .visionModel)
-                rowDivider
-                secureFieldRow(label: "API Key",
-                               placeholder: "sk-xxxxxxxx",
-                               text: $visionAPIKey,
-                               isVisible: $showVisionKey,
-                               field: .visionAPIKey)
-            }
-        }
-    }
-
     // MARK: - 底部说明
 
     private var descriptionFooter: some View {
@@ -341,7 +363,8 @@ struct SystemConfigView: View {
             Text("说明")
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(themeStore.isEnabled ? LGATheme.textSecondary : Color.inkSecondary)
-            Text("• 未配置 LLM 时，语音多笔与截图识别功能不可用。")
+            Text("• 全 App 统一使用 DeepSeek，始终优先最新 Flash；模型列表由 /models 实时拉取。")
+            Text("• 未配置 API Key 时，AI 记账、语音多笔与截图识别功能不可用。")
             Text("• 未配置飞书时，所有数据仅本地存储，不会同步到云端。")
             Text("• API Key 仅保存在本设备的 Keychain，加密存储。")
         }
@@ -416,51 +439,6 @@ struct SystemConfigView: View {
         .padding(.vertical, 12)
     }
 
-    private func providerPickerRow<Provider: Hashable>(
-        label: String,
-        selection: Binding<Provider>,
-        options: [(Provider, String)]
-    ) -> some View {
-        HStack(spacing: NotionTheme.space5) {
-            Text(label)
-                .font(NotionFont.body())
-                .foregroundStyle(themeStore.isEnabled ? Color.white : Color.inkPrimary)
-            Spacer()
-            Menu {
-                ForEach(options, id: \.0) { item in
-                    Button {
-                        selection.wrappedValue = item.0
-                    } label: {
-                        HStack {
-                            Text(item.1)
-                            if selection.wrappedValue == item.0 {
-                                Image(systemName: "checkmark")
-                            }
-                        }
-                    }
-                }
-            } label: {
-                HStack(spacing: 4) {
-                    Text(displayName(for: selection.wrappedValue, in: options))
-                        .font(NotionFont.body())
-                        .foregroundStyle(themeStore.isEnabled ? Color.white : Color.accentBlue)
-                    Image(systemName: "chevron.up.chevron.down")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(themeStore.isEnabled ? LGATheme.textSecondary : Color.inkTertiary)
-                }
-            }
-        }
-        .padding(.horizontal, NotionTheme.space5)
-        .padding(.vertical, 14)
-    }
-
-    private func displayName<Provider: Hashable>(
-        for value: Provider,
-        in options: [(Provider, String)]
-    ) -> String {
-        options.first { $0.0 == value }?.1 ?? "未启用"
-    }
-
     @ViewBuilder
     private var rowDivider: some View {
         Rectangle()
@@ -490,24 +468,18 @@ struct SystemConfigView: View {
         feishuAppSecret = store.feishuAppSecret
         feishuOwnerOpenID = store.feishuOwnerOpenID
 
-        // 自动生成的元数据（只读展示）
         generatedAppToken = FeishuConfig.bitableAppToken ?? ""
         generatedTableId  = FeishuConfig.billsTableId ?? ""
         generatedBitableURL = FeishuConfig.bitableURL ?? ""
 
-        textProvider = store.textProvider
-        textBaseURL = store.textBaseURL
-        textModel = store.textModel
+        textModel = modelRegistry.selectedModelID.isEmpty
+            ? DeepSeekModelRegistry.currentModelID()
+            : modelRegistry.selectedModelID
         textAPIKey = store.textAPIKey
-
-        visionProvider = store.visionProvider
-        visionBaseURL = store.visionBaseURL
-        visionModel = store.visionModel
-        visionAPIKey = store.visionAPIKey
+        Task { await refreshModelsFromKey() }
     }
 
     private func save() {
-        // 收起键盘，避免保存后输入框仍然占据焦点
         focusedField = nil
 
         let trimmed: (String) -> String = { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -516,8 +488,6 @@ struct SystemConfigView: View {
         store.feishuAppSecret = trimmed(feishuAppSecret)
         store.feishuOwnerOpenID = trimmed(feishuOwnerOpenID)
 
-        // 用户手动接管 / 修改了多维表格元数据时同步落地。
-        // 写空字符串等价于清空（FeishuConfig 内部按需保存）。
         let appTokenTrim = trimmed(generatedAppToken)
         let tableIdTrim = trimmed(generatedTableId)
         let bitableURLTrim = trimmed(generatedBitableURL)
@@ -525,21 +495,55 @@ struct SystemConfigView: View {
         FeishuConfig.billsTableId = tableIdTrim.isEmpty ? nil : tableIdTrim
         FeishuConfig.bitableURL = bitableURLTrim.isEmpty ? nil : bitableURLTrim
 
-        store.textProvider = textProvider
-        store.textBaseURL = trimmed(textBaseURL)
-        store.textModel = trimmed(textModel)
+        store.textProvider = .deepseek
+        store.textBaseURL = SystemConfigStore.defaultBaseURL
+        store.textModel = trimmed(textModel).isEmpty
+            ? DeepSeekModelRegistry.latestFlashModelID()
+            : trimmed(textModel)
         store.textAPIKey = trimmed(textAPIKey)
 
-        store.visionProvider = visionProvider
-        store.visionBaseURL = trimmed(visionBaseURL)
-        store.visionModel = trimmed(visionModel)
-        store.visionAPIKey = trimmed(visionAPIKey)
+        store.visionProvider = .deepseek
+        store.visionBaseURL = SystemConfigStore.defaultBaseURL
+        store.visionModel = store.textModel
+        store.visionAPIKey = trimmed(textAPIKey)
 
         store.notifyDidChange()
 
         withAnimation { savedToast = true }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) {
-            withAnimation { savedToast = false }
+        Task {
+            await refreshModelsFromKey()
+            await MainActor.run {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+                    withAnimation { savedToast = false }
+                }
+            }
         }
+    }
+
+    /// 保存当前输入并实时从 DeepSeek /models 刷新模型列表，自动采用最新 Flash。
+    private func refreshModelsFromKey() async {
+        let trimmed = textAPIKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        let store = SystemConfigStore.shared
+        store.textProvider = .deepseek
+        store.textBaseURL = SystemConfigStore.defaultBaseURL
+        store.textModel = storedModelOrDefault()
+        store.textAPIKey = trimmed
+        store.visionProvider = .deepseek
+        store.visionBaseURL = SystemConfigStore.defaultBaseURL
+        store.visionModel = storedModelOrDefault()
+        store.visionAPIKey = trimmed
+        let ok = await modelRegistry.refresh()
+        if ok {
+            textModel = modelRegistry.selectedModelID
+            store.textModel = modelRegistry.selectedModelID
+            store.visionModel = modelRegistry.selectedModelID
+        }
+    }
+
+    private func storedModelOrDefault() -> String {
+        let t = textModel.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !t.isEmpty { return t }
+        return DeepSeekModelRegistry.latestFlashModelID()
     }
 }

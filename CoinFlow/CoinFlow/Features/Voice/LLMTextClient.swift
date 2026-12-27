@@ -83,17 +83,21 @@ struct OpenAICompatibleLLMClient: LLMTextClient {
     let apiKey: String
     /// 是否启用 JSON mode（DeepSeek V4 / GPT-4o 支持；豆包部分 endpoint 支持）
     let useJSONMode: Bool
+    /// 单次请求超时秒数（DeepSeek Flash 为推理模型，默认给 30s）
+    var timeout: TimeInterval = 30
 
     init(providerName: String,
          baseURL: String,
          model: String,
          apiKey: String,
-         useJSONMode: Bool = true) {
+         useJSONMode: Bool = true,
+         timeout: TimeInterval = 30) {
         self.providerName = providerName
         self.baseURL = baseURL
         self.model = model
         self.apiKey = apiKey
         self.useJSONMode = useJSONMode
+        self.timeout = timeout
     }
 
     func completeJSON(prompt: String) async throws -> String {
@@ -104,7 +108,7 @@ struct OpenAICompatibleLLMClient: LLMTextClient {
         do {
             return try await sendOnce(prompt: prompt)
         } catch LLMTextError.timeout {
-            NSLog("[LLM] \(providerName) 首次请求超时（15s），立即重试 1 次")
+            NSLog("[LLM] \(providerName) 首次请求超时（\(Int(timeout))s），立即重试 1 次")
             do {
                 return try await sendOnce(prompt: prompt)
             } catch LLMTextError.timeout {
@@ -123,9 +127,8 @@ struct OpenAICompatibleLLMClient: LLMTextClient {
 
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
-        // 15s timeout：LLM 路径作为 voice 流程的关键阶段，超过此值用户体验已显著下降，
-        // 应快速降级到规则引擎；DeepSeek V4 Pro 普通短输入实测 < 5s，足够。
-        req.timeoutInterval = 15
+        // DeepSeek Flash 为推理模型，单次请求给 timeout（默认 30s）
+        req.timeoutInterval = timeout
         req.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
 
@@ -172,56 +175,17 @@ struct OpenAICompatibleLLMClient: LLMTextClient {
 
 enum LLMTextClientFactory {
     /// 根据 AppConfig 选择客户端。未配置时返回 Stub。
-    static func make() -> LLMTextClient {
+    static func make(timeout: TimeInterval = 30) -> LLMTextClient {
         let cfg = AppConfig.shared
         guard cfg.isLLMTextConfigured else { return StubLLMTextClient() }
-        switch cfg.llmTextProvider {
-        case .stub:
-            return StubLLMTextClient()
-        case .deepseek:
-            return OpenAICompatibleLLMClient(
-                providerName: "deepseek",
-                baseURL: cfg.deepseekBaseURL,
-                model: cfg.deepseekModel,
-                apiKey: cfg.deepseekAPIKey,
-                useJSONMode: true  // V4 支持
-            )
-        case .openai:
-            return OpenAICompatibleLLMClient(
-                providerName: "openai",
-                baseURL: cfg.openAIBaseURL,
-                model: cfg.openAIModel,
-                apiKey: cfg.openAIKey,
-                useJSONMode: true
-            )
-        case .doubao:
-            // 豆包 / 火山方舟 model 字段传 endpoint ID
-            return OpenAICompatibleLLMClient(
-                providerName: "doubao",
-                baseURL: cfg.doubaoBaseURL,
-                model: cfg.doubaoEndpointID,
-                apiKey: cfg.doubaoAPIKey,
-                useJSONMode: true
-            )
-        case .qwen:
-            // DashScope 的 OpenAI 兼容模式支持 response_format json
-            return OpenAICompatibleLLMClient(
-                providerName: "qwen",
-                baseURL: cfg.qwenBaseURL,
-                model: cfg.qwenModel,
-                apiKey: cfg.qwenAPIKey,
-                useJSONMode: true
-            )
-        case .modelscope:
-            // M7-Fix27：魔搭 API-Inference OpenAI 兼容入口
-            // 默认 model = ModelScope_Text_Model（与视觉同款 Qwen3-VL-235B，可独立改）
-            return OpenAICompatibleLLMClient(
-                providerName: "modelscope",
-                baseURL: cfg.modelScopeBaseURL,
-                model: cfg.modelScopeTextModel,
-                apiKey: cfg.modelScopeToken,
-                useJSONMode: true
-            )
-        }
+        // 全 App 统一 DeepSeek（模型名取自实时模型注册表的最新 Flash）
+        return OpenAICompatibleLLMClient(
+            providerName: "deepseek",
+            baseURL: cfg.deepseekBaseURL,
+            model: cfg.deepseekModel,
+            apiKey: cfg.deepseekAPIKey,
+            useJSONMode: true,
+            timeout: timeout
+        )
     }
 }

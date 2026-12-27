@@ -48,8 +48,8 @@ struct AppearanceSettingsView: View {
         .navigationBarBackButtonHidden(isLieflatTheme)
         .toolbar(isLieflatTheme ? .hidden : .visible, for: .navigationBar)
         .hideTabBar()
-        .animation(LieflatMotion.quarticOut, value: themeStore.kind)
-        .animation(LieflatMotion.quarticOut, value: themeStore.lieflatSystem)
+        .animation(LieflatMotion.quarticOut(duration: 0.5), value: themeStore.kind)
+        .animation(LieflatMotion.quarticOut(duration: 0.5), value: themeStore.lieflatSystem)
     }
 
     private var lieflatHeader: some View {
