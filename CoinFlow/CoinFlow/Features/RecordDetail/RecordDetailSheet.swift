@@ -16,6 +16,7 @@ struct RecordDetailSheet: View {
     @StateObject private var vm: RecordDetailViewModel
     @Environment(\.dismiss) private var dismiss
     @State private var showCategoryPicker = false
+    @State private var showBillGroupPicker = false
     /// 删除确认弹窗显隐（ActionSheet / confirmationDialog）
     @State private var showDeleteConfirm = false
     /// 「未保存就关闭」二次确认弹窗
@@ -66,6 +67,7 @@ struct RecordDetailSheet: View {
                     if isReadOnly { readOnlyBanner }
                     amountField
                     categoryField
+                    billGroupField
                     noteField
                     AttachmentPreviewSection(record: vm.original)
                     AASettlementLinkSection(record: vm.original)
@@ -134,34 +136,30 @@ struct RecordDetailSheet: View {
                 )
                 .presentationDetents([.medium, .large])
             }
-            // 删除确认：底部 ActionSheet 样式（confirmationDialog 在 iOS 15+ 底部弹出）
-            .confirmationDialog(
-                "删除这笔流水？",
-                isPresented: $showDeleteConfirm,
-                titleVisibility: .visible
-            ) {
-                Button("都删除（本地 + 云端）", role: .destructive) {
-                    vm.delete(localOnly: false)
-                    dismiss()
-                }
+            .sheet(isPresented: $showBillGroupPicker) {
+                BillGroupPickerSheet(
+                    selectedId: vm.selectedBillGroup?.id,
+                    onSelect: { vm.selectedBillGroup = $0 }
+                )
+                .presentationDetents([.medium, .large])
+            }
+            .alert("删除这笔流水？", isPresented: $showDeleteConfirm) {
                 Button("仅删除本地") {
                     vm.delete(localOnly: true)
                     dismiss()
                 }
-                Button("取消", role: .cancel) {}
+                Button("都删除（本地 + 云端）", role: .destructive) {
+                    vm.delete(localOnly: false)
+                    dismiss()
+                }
             } message: {
                 Text("「仅删除本地」不会影响飞书多维表格中的记录；下次从飞书拉取时该记录会被重新同步到本地。")
             }
-            // 未保存就关闭：二次确认
-            .confirmationDialog(
-                "放弃未保存的修改？",
-                isPresented: $showDiscardConfirm,
-                titleVisibility: .visible
-            ) {
+            .alert("放弃未保存的修改？", isPresented: $showDiscardConfirm) {
+                Button("继续编辑", role: .cancel) {}
                 Button("放弃修改", role: .destructive) {
                     dismiss()
                 }
-                Button("继续编辑", role: .cancel) {}
             }
         }
         .themedSheetSurface()
@@ -343,6 +341,30 @@ struct RecordDetailSheet: View {
                     icon: vm.selectedCategory?.icon ?? "questionmark",
                     label: "分类",
                     value: vm.selectedCategory?.name ?? "未分类",
+                    showChevron: true
+                )
+            }
+            .buttonStyle(.pressableRow)
+        }
+    }
+
+    // MARK: - Bill Group
+
+    @ViewBuilder
+    private var billGroupField: some View {
+        if isReadOnly {
+            fieldRow(
+                icon: "folder",
+                label: "账单分组",
+                value: vm.selectedBillGroup?.name ?? "日常消费",
+                showChevron: false
+            )
+        } else {
+            Button { showBillGroupPicker = true } label: {
+                fieldRow(
+                    icon: "folder",
+                    label: "账单分组",
+                    value: vm.selectedBillGroup?.name ?? "日常消费",
                     showChevron: true
                 )
             }

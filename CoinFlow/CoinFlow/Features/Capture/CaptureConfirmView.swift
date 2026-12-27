@@ -47,6 +47,8 @@ struct CaptureConfirmView: View {
     @State private var showNoteEditor = false
     /// M11+：账本选择器（AALedgerPickerSheet）显隐
     @State private var showLedgerPicker = false
+    /// M13+：账单分组选择器显隐
+    @State private var showBillGroupPicker = false
     /// 键盘焦点枚举（官方最佳实践：单一 FocusState + 外层单一 toolbar）
     private enum Field: Hashable { case amount }
     /// 金额输入框 focus 状态（失焦触发校验）
@@ -203,6 +205,13 @@ struct CaptureConfirmView: View {
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
         }
+        .sheet(isPresented: $showBillGroupPicker) {
+            BillGroupPickerSheet(
+                selectedId: vm.selectedBillGroup?.id,
+                onSelect: { vm.selectedBillGroup = $0 }
+            )
+            .presentationDetents([.medium, .large])
+        }
         .sheet(isPresented: $showTimePicker) {
             timePickerSheet
                 .presentationDetents([.height(360)])
@@ -215,6 +224,15 @@ struct CaptureConfirmView: View {
         }
         .fullScreenCover(isPresented: $showFullImage) {
             fullImageOverlay
+        }
+        .alert("🔔 重复账单提示", isPresented: Binding(
+            get: { vm.pendingDuplicates != nil },
+            set: { if !$0 { vm.clearDuplicates() } }
+        )) {
+            Button("放弃", role: .cancel) { vm.clearDuplicates() }
+            Button("保存") { Task { await handleForceSave() } }
+        } message: {
+            Text(duplicateAlertMessage)
         }
         .task {
             // M7-Fix20 主流程：OCR → LLM 串行；仅运行一次
@@ -500,6 +518,10 @@ struct CaptureConfirmView: View {
             categoryRow
             innerDivider
             ledgerRow
+            if vm.selectedAALedger == nil {
+                innerDivider
+                billGroupRow
+            }
         }
         .background(
             RoundedRectangle(cornerRadius: NotionTheme.radiusLG)
@@ -752,6 +774,18 @@ struct CaptureConfirmView: View {
             state: .none,
             tappable: true,
             action: { showLedgerPicker = true }
+        )
+    }
+
+    /// M13+：账单分组行（仅个人账本下显示）
+    private var billGroupRow: some View {
+        fieldRow(
+            label: "账单分组",
+            value: vm.selectedBillGroup?.name ?? "日常消费",
+            icon: "folder",
+            state: .none,
+            tappable: true,
+            action: { showBillGroupPicker = true }
         )
     }
 
@@ -1038,8 +1072,6 @@ struct CaptureConfirmView: View {
     @MainActor
     private func handleSave() async {
         guard case .success(let r) = mode else { return }
-        // M9-Fix5：渠道单独成列，不再拼进 note 前缀
-        // M9-Fix4：keepScreenshot 开启时把原图传给 VM，VM 落盘 + SyncQueue 上传飞书附件
         let attachment: UIImage? = keepScreenshot ? sourceImage : nil
         let channel = (merchantType?.isEmpty == false) ? merchantType : nil
         if let saved = await vm.save(source: .ocrVision,
@@ -1049,6 +1081,34 @@ struct CaptureConfirmView: View {
             onSaved?(saved)
             dismiss()
         }
+    }
+
+    @MainActor
+    private func handleForceSave() async {
+        guard case .success(let r) = mode else { return }
+        let attachment: UIImage? = keepScreenshot ? sourceImage : nil
+        let channel = (merchantType?.isEmpty == false) ? merchantType : nil
+        if let saved = await vm.forceSave(source: .ocrVision,
+                                           ocrConfidence: r.confidence,
+                                           attachmentImage: attachment,
+                                           merchantChannel: channel) {
+            onSaved?(saved)
+            dismiss()
+        }
+    }
+
+    private var duplicateAlertMessage: String {
+        guard let dups = vm.pendingDuplicates,
+              let first = dups.first?.existingRecord else { return "" }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "zh_CN")
+        f.dateFormat = "M月d日 HH:mm"
+        let timeStr = f.string(from: first.occurredAt)
+        let amountStr = "¥" + AmountFormatter.display(first.amount)
+        let count = dups.count
+        return count == 1
+            ? "\(timeStr) 有一笔 \(amountStr) 的账单重复啦，请检查后提交"
+            : "\(timeStr) 有 \(count) 笔相同金额的账单重复啦，请检查后提交"
     }
 
     // MARK: - Time picker sheet

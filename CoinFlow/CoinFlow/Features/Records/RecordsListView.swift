@@ -114,7 +114,7 @@ struct RecordsListView: View {
                 )
             }
             .onChange(of: captureCoord.pickerItem) { item in
-                Task { await captureCoord.handle(item: item) }
+                Task<Void, Never> { await captureCoord.handle(item: item) }
             }
             .photosPicker(isPresented: $showCapturePicker,
                           selection: $captureCoord.pickerItem,
@@ -135,25 +135,16 @@ struct RecordsListView: View {
             .onChange(of: coordinator.pendingAction) { _ in
                 consumePendingAction()
             }
-            // 左滑删除确认弹窗（ActionSheet 样式）
-            .confirmationDialog(
-                "删除这笔流水？",
-                isPresented: Binding(
-                    get: { pendingDeleteRecord != nil },
-                    set: { if !$0 { pendingDeleteRecord = nil } }
-                ),
-                titleVisibility: .visible,
-                presenting: pendingDeleteRecord
-            ) { record in
-                Button("都删除（本地 + 云端）", role: .destructive) {
-                    vm.delete(record, localOnly: false)
-                    pendingDeleteRecord = nil
-                }
+            .alert("删除这笔流水？", isPresented: Binding(
+                get: { pendingDeleteRecord != nil },
+                set: { if !$0 { pendingDeleteRecord = nil } }
+            ), presenting: pendingDeleteRecord) { record in
                 Button("仅删除本地") {
                     vm.delete(record, localOnly: true)
                     pendingDeleteRecord = nil
                 }
-                Button("取消", role: .cancel) {
+                Button("都删除（本地 + 云端）", role: .destructive) {
+                    vm.delete(record, localOnly: false)
                     pendingDeleteRecord = nil
                 }
             } message: { _ in

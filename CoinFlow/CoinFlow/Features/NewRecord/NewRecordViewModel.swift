@@ -56,9 +56,91 @@ final class NewRecordViewModel: ObservableObject {
     @Published private(set) var saveError: String?
     @Published private(set) var isSaving: Bool = false
 
+    /// 重复检测结果：非 nil 表示检测到重复，UI 应弹出确认弹窗
+    @Published var pendingDuplicates: [DuplicateInfo]?
+
     /// 用户至少点击过一次"保存"按钮后置 true。
     /// 用于触发金额为空时的"请输入金额"红字 + 红框（设计稿 error-light.png 行为）。
     @Published private(set) var attemptedSave: Bool = false
+
+    /// 强制保存（跳过重复检测）。用户确认重复提示后调用。
+    func forceSave(source: RecordSource = .manual,
+                   ocrConfidence: Double? = nil,
+                   attachmentImage: UIImage? = nil,
+                   merchantChannel: String? = nil) async -> Record? {
+        attemptedSave = true
+        guard let amount = parsedAmount,
+              let category = selectedCategory else {
+            saveError = "请填写完整的金额与分类"
+            return nil
+        }
+        isSaving = true
+        defer { isSaving = false }
+
+        let now = Date()
+        let recordId = UUID().uuidString
+
+        var attachmentPath: String? = nil
+        if let img = attachmentImage {
+            do {
+                attachmentPath = try ScreenshotStore.save(image: img, recordId: recordId)
+            } catch {
+                NSLog("[CoinFlow] save attachment failed: \(error.localizedDescription)")
+            }
+        }
+
+        let resolvedBillGroupId: String = selectedBillGroup?.id ?? DefaultSeeder.defaultBillGroupId
+        let resolvedLedgerId: String = selectedAALedger?.id ?? self.ledgerId
+        var resolvedPayerUserId: String? = nil
+        if let aa = selectedAALedger {
+            let myId = AAOwner.memberId(in: aa.id)
+            let pid = selectedPayerMemberId ?? myId
+            if pid == myId {
+                let existing = (try? SQLiteAAMemberRepository.shared.list(ledgerId: aa.id)) ?? []
+                if !existing.contains(where: { AAOwner.isOwnerMember($0) }) {
+                    let me = AAMember(
+                        id: myId, ledgerId: aa.id, name: "我", avatarEmoji: "🙋",
+                        status: .pending, paidAt: nil, sortOrder: 0,
+                        createdAt: now, updatedAt: now, deletedAt: nil
+                    )
+                    try? SQLiteAAMemberRepository.shared.insert(me)
+                }
+            }
+            resolvedPayerUserId = pid
+        }
+
+        let record = Record(
+            id: recordId, ledgerId: resolvedLedgerId, categoryId: category.id,
+            amount: amount, currency: "CNY", occurredAt: occurredAt,
+            timezone: TimeZone.current.identifier, note: note.isEmpty ? nil : note,
+            payerUserId: resolvedPayerUserId, participants: nil,
+            source: source, ocrConfidence: ocrConfidence, voiceSessionId: nil,
+            missingFields: nil, merchantChannel: merchantChannel,
+            syncStatus: .pending, remoteId: nil, lastSyncError: nil, syncAttempts: 0,
+            attachmentLocalPath: attachmentPath, attachmentRemoteToken: nil,
+            aaSettlementId: nil, billGroupId: resolvedBillGroupId,
+            createdAt: now, updatedAt: now, deletedAt: nil
+        )
+
+        do {
+            try SQLiteRecordRepository.shared.insert(record)
+            saveError = nil
+            pendingDuplicates = nil
+            SyncTrigger.fire(reason: "newRecord.save")
+            return record
+        } catch {
+            saveError = error.localizedDescription
+            return nil
+        }
+    }
+
+    func clearDuplicates() {
+        pendingDuplicates = nil
+    }
+
+    /// M13 账单分组
+    @Published var selectedBillGroup: BillGroup?
+    @Published var availableBillGroups: [BillGroup] = []
 
     /// 当前方向下的可选分类（带预设和用户自定义）
     @Published private(set) var availableCategories: [Category] = []
@@ -69,6 +151,7 @@ final class NewRecordViewModel: ObservableObject {
 
     init(ledgerId: String = DefaultSeeder.defaultLedgerId) {
         self.ledgerId = ledgerId
+        loadBillGroups()
         loadCategories()
         // 若初始 ledgerId 直接就是一个 AA 账本（lockedLedgerId 路径，从 AA 详情页"+ 添加流水"进入），
         // 立即把它当作 selectedAALedger 装载，初始化 payer 列表和默认值（"我"）。
@@ -148,6 +231,17 @@ final class NewRecordViewModel: ObservableObject {
         // 切换方向时如果当前分类不属于新方向，自动清空让用户重选
         if let sel = selectedCategory, sel.kind != k {
             selectedCategory = nil
+        }
+    }
+
+    // MARK: - Bill Groups
+
+    private func loadBillGroups() {
+        do {
+            availableBillGroups = try SQLiteBillGroupRepository.shared.list(includeDeleted: false)
+            selectedBillGroup = availableBillGroups.first { $0.id == DefaultSeeder.defaultBillGroupId }
+        } catch {
+            saveError = error.localizedDescription
         }
     }
 
@@ -259,6 +353,16 @@ final class NewRecordViewModel: ObservableObject {
             saveError = "请填写完整的金额与分类"
             return nil
         }
+
+        // 重复检测
+        let resolvedLedgerId = selectedAALedger?.id ?? self.ledgerId
+        if let dups = try? SQLiteRecordRepository.shared.findDuplicates(
+            occurredAt: occurredAt, amount: amount, ledgerId: resolvedLedgerId
+        ), !dups.isEmpty {
+            pendingDuplicates = dups
+            return nil
+        }
+
         isSaving = true
         defer { isSaving = false }
 
@@ -278,13 +382,11 @@ final class NewRecordViewModel: ObservableObject {
         // M11 AA 分账：选中 AA 账本时覆盖 ledgerId 与 payerUserId。
         // payerUserId 写入 AAMember.id：默认是 me-<ledgerId>（"我"在该账本下的成员 id），
         // 用户可在 UI 上切换为账本下其他成员，或新增成员（输入昵称即时落库）。
-        let resolvedLedgerId: String = selectedAALedger?.id ?? self.ledgerId
+        let resolvedBillGroupId: String = selectedBillGroup?.id ?? DefaultSeeder.defaultBillGroupId
         var resolvedPayerUserId: String? = nil
         if let aa = selectedAALedger {
             let myId = AAOwner.memberId(in: aa.id)
             let pid = selectedPayerMemberId ?? myId
-            // 若 payer = "我" 但"我"还没作为成员落库，先补一条 me-<ledgerId>，保证
-            // payerUserId 永远是一条真实存在的 aa_member.id（结算阶段反推成员靠它）。
             if pid == myId {
                 let existing = (try? SQLiteAAMemberRepository.shared.list(ledgerId: aa.id)) ?? []
                 if !existing.contains(where: { AAOwner.isOwnerMember($0) }) {
@@ -322,6 +424,7 @@ final class NewRecordViewModel: ObservableObject {
             attachmentLocalPath: attachmentPath,
             attachmentRemoteToken: nil,
             aaSettlementId: nil,
+            billGroupId: resolvedBillGroupId,
             createdAt: now,
             updatedAt: now,
             deletedAt: nil

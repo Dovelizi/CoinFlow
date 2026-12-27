@@ -12,6 +12,18 @@ import Foundation
 import SwiftUI
 import Speech
 
+// MARK: - Duplicate Detection Result
+
+struct BillDuplicateResult: Identifiable {
+    let bill: ParsedBill
+    let duplicates: [DuplicateInfo]
+    var id: String { bill.id }
+
+    var severity: DuplicateSeverity {
+        duplicates.contains { $0.severity == .likely } ? .likely : .possible
+    }
+}
+
 @MainActor
 final class VoiceWizardViewModel: ObservableObject {
 
@@ -51,6 +63,14 @@ final class VoiceWizardViewModel: ObservableObject {
     /// 该会话所有 confirmed bills 入库时统一使用该 ledger.id。
     /// VoiceWizardStepView 顶部"账本"行点击弹 AALedgerPickerSheet 修改此值。
     @Published var selectedAALedger: Ledger?
+
+    /// M13+：账单分组选择（仅在个人账本下生效，AA 账本下不显示）。
+    @Published var selectedBillGroup: BillGroup?
+
+    /// 重复检测：confirmed bills 中检测到重复的记录列表；非 nil 时 UI 弹出重复列表 sheet
+    @Published var confirmedDuplicateResults: [BillDuplicateResult]?
+    /// 用户在重复列表 sheet 中勾选的 bill id（默认空 = 全部不勾选）
+    @Published var checkedDuplicateIds: Set<String> = []
 
     // MARK: - Deps
 
@@ -114,6 +134,8 @@ final class VoiceWizardViewModel: ObservableObject {
         }
         // 3. 准备分类白名单（支出 + 收入）
         loadCategoryWhitelist()
+        // 加载账单分组
+        loadBillGroups()
         // 4. 重置状态
         sessionId = UUID().uuidString
         bills = []
@@ -281,6 +303,8 @@ final class VoiceWizardViewModel: ObservableObject {
     func startFromOCRText(_ ocrText: String, ocrEngine: OCREngineKind? = nil) async {
         // 1. 分类白名单
         loadCategoryWhitelist()
+        // 加载账单分组
+        loadBillGroups()
         // 2. 重置状态
         sessionId = UUID().uuidString
         bills = []
@@ -415,6 +439,7 @@ final class VoiceWizardViewModel: ObservableObject {
                 remoteId: nil,
                 lastSyncError: nil,
                 syncAttempts: 0,
+                billGroupId: selectedBillGroup?.id ?? DefaultSeeder.defaultBillGroupId,
                 createdAt: now,
                 updatedAt: now,
                 deletedAt: nil
@@ -433,6 +458,91 @@ final class VoiceWizardViewModel: ObservableObject {
             try? repo.update(s)
         }
         return successCount
+    }
+
+    // MARK: - Duplicate Detection
+
+    /// 逐笔检测 confirmed bills 是否与已有记录重复。有重复返回 true 并设置 confirmedDuplicateResults。
+    func checkDuplicatesForConfirmed() -> Bool {
+        let resolvedLedgerId = selectedAALedger?.id ?? DefaultSeeder.defaultLedgerId
+        var results: [BillDuplicateResult] = []
+        for bill in bills where confirmedIds.contains(bill.id) {
+            guard let amount = bill.amount, let occurredAt = bill.occurredAt else { continue }
+            if let dups = try? recordRepo.findDuplicates(
+                occurredAt: occurredAt, amount: amount, ledgerId: resolvedLedgerId
+            ), !dups.isEmpty {
+                results.append(BillDuplicateResult(bill: bill, duplicates: dups))
+            }
+        }
+        checkedDuplicateIds = []
+        confirmedDuplicateResults = results.isEmpty ? nil : results
+        return !results.isEmpty
+    }
+
+    /// 仅保存用户勾选的账单（无重复的 confirmed bills 全部保存；重复项按 forceAddBillIds 筛选）。
+    @discardableResult
+    func finalizeCheckedToDatabase(forceAddBillIds: Set<String>) -> Int {
+        let duplicateBillIds = Set(confirmedDuplicateResults?.map(\.bill.id) ?? [])
+        let safeConfirmedIds = confirmedIds.subtracting(duplicateBillIds)
+        let finalIds = safeConfirmedIds.union(forceAddBillIds)
+
+        var successCount = 0
+        let now = Date()
+        let resolvedLedgerId = selectedAALedger?.id ?? DefaultSeeder.defaultLedgerId
+        let resolvedPayerUserId: String? = (selectedAALedger != nil) ? AAOwner.currentUserId : nil
+        for bill in bills where finalIds.contains(bill.id) {
+            guard let amount = bill.amount, amount > 0,
+                  let occurredAt = bill.occurredAt,
+                  let direction = bill.direction,
+                  let catName = bill.categoryName,
+                  let category = resolveCategory(direction: direction, name: catName) else {
+                bumpSessionError("笔 \(bill.id.prefix(8)) 字段不全，跳过入库")
+                continue
+            }
+            let record = Record(
+                id: UUID().uuidString,
+                ledgerId: resolvedLedgerId,
+                categoryId: category.id,
+                amount: amount,
+                currency: "CNY",
+                occurredAt: occurredAt,
+                timezone: TimeZone.current.identifier,
+                note: bill.note,
+                payerUserId: resolvedPayerUserId,
+                participants: nil,
+                source: usedEngine == .whisper ? .voiceCloud : .voiceLocal,
+                ocrConfidence: nil,
+                voiceSessionId: sessionId,
+                missingFields: nil,
+                syncStatus: .pending,
+                remoteId: nil,
+                lastSyncError: nil,
+                syncAttempts: 0,
+                billGroupId: selectedBillGroup?.id ?? DefaultSeeder.defaultBillGroupId,
+                createdAt: now,
+                updatedAt: now,
+                deletedAt: nil
+            )
+            do {
+                try recordRepo.insert(record)
+                successCount += 1
+            } catch {
+                bumpSessionError("笔 \(bill.id.prefix(8)) 入库失败：\(error.localizedDescription)")
+            }
+        }
+        if var s = try? repo.find(id: sessionId) {
+            s.confirmedCount = successCount
+            s.status = .completed
+            try? repo.update(s)
+        }
+        confirmedDuplicateResults = nil
+        checkedDuplicateIds = []
+        return successCount
+    }
+
+    func clearDuplicateResults() {
+        confirmedDuplicateResults = nil
+        checkedDuplicateIds = []
     }
 
     // MARK: - Internal
@@ -473,6 +583,12 @@ final class VoiceWizardViewModel: ObservableObject {
         let prev = s.error ?? ""
         s.error = prev.isEmpty ? msg : prev + " | " + msg
         try? repo.update(s)
+    }
+
+    private func loadBillGroups() {
+        if let groups = try? SQLiteBillGroupRepository.shared.list(includeDeleted: false) {
+            selectedBillGroup = groups.first { $0.id == DefaultSeeder.defaultBillGroupId }
+        }
     }
 
     private func loadCategoryWhitelist() {

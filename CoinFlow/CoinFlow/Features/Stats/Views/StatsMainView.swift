@@ -28,6 +28,7 @@ struct StatsMainView: View {
                         if !vm.expenseCategorySlices.isEmpty {
                             categoryDonut
                             topCategoriesList
+                        billGroupSection
                         }
                     } else {
                         emptyHint
@@ -313,6 +314,55 @@ struct StatsMainView: View {
         .padding(.vertical, 12)
     }
 
+    // MARK: 账单分组概览
+
+    @ViewBuilder
+    private var billGroupSection: some View {
+        if !vm.billGroupSlices.isEmpty {
+            VStack(alignment: .leading, spacing: NotionTheme.space4) {
+                sectionHeader("账单分组")
+                VStack(spacing: 0) {
+                    let items = vm.billGroupSlices.prefix(5)
+                    ForEach(Array(items.enumerated()), id: \.element.id) { idx, slice in
+                        billGroupRow(rank: idx + 1, slice: slice)
+                        if idx < items.count - 1 {
+                            Rectangle().fill(Color.divider).frame(height: 0.5)
+                                .padding(.leading, NotionTheme.space5 + 20 + NotionTheme.space5)
+                        }
+                    }
+                }
+                .background(
+                    RoundedRectangle(cornerRadius: NotionTheme.radiusCard)
+                        .fill(Color.hoverBg.opacity(0.5))
+                )
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func billGroupRow(rank: Int, slice: StatsBillGroupSlice) -> some View {
+        HStack(spacing: NotionTheme.space5) {
+            Text("\(rank)")
+                .font(.custom("PingFangSC-Semibold", size: 13))
+                .foregroundStyle(rank <= 3 ? Color.accentBlue : Color.inkTertiary)
+                .frame(width: 14)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(slice.name)
+                    .font(NotionFont.bodyBold())
+                    .foregroundStyle(Color.inkPrimary)
+                Text("\(slice.count) 笔 · \(Int(slice.percentage * 100))%")
+                    .font(NotionFont.small())
+                    .foregroundStyle(Color.inkSecondary)
+            }
+            Spacer()
+            Text("¥" + StatsFormat.decimalGrouped(slice.amount))
+                .font(NotionFont.amount(size: 15))
+                .foregroundStyle(DirectionColor.amountForeground(kind: .expense))
+        }
+        .padding(.horizontal, NotionTheme.space5)
+        .padding(.vertical, 12)
+    }
+
     // MARK: 空态
 
     private var emptyHint: some View {
@@ -360,28 +410,36 @@ struct StatsDonutChart: View {
     let items: [StatsCategorySlice]
     let scheme: ColorScheme
 
+    private let diameter: CGFloat = 120
+    private let lineWidth: CGFloat = 20
+    private var radius: CGFloat { (diameter - lineWidth) / 2 }
+
     var body: some View {
         ZStack {
             ForEach(Array(segments().enumerated()), id: \.offset) { _, seg in
                 Path { path in
-                    path.addArc(center: CGPoint(x: 70, y: 70),
-                                radius: 56,
+                    path.addArc(center: CGPoint(x: diameter / 2, y: diameter / 2),
+                                radius: radius,
                                 startAngle: .degrees(seg.start - 90),
                                 endAngle:   .degrees(seg.end - 90),
                                 clockwise: false)
                 }
-                .strokedPath(StrokeStyle(lineWidth: 22, lineCap: .butt))
+                .strokedPath(StrokeStyle(lineWidth: lineWidth, lineCap: .butt))
                 .foregroundColor(seg.color)
             }
-            VStack(spacing: 0) {
+            VStack(spacing: 2) {
                 Text("总支出")
-                    .font(.custom("PingFangSC-Regular", size: 10))
+                    .font(.custom("PingFangSC-Regular", size: 9))
                     .foregroundStyle(Color.inkTertiary)
                 Text("¥" + StatsFormat.decimalGrouped(total()))
-                    .font(.system(size: 17, weight: .semibold, design: .rounded).monospacedDigit())
+                    .font(.system(size: 14, weight: .semibold, design: .rounded).monospacedDigit())
                     .foregroundStyle(Color.inkPrimary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
             }
+            .frame(width: diameter - lineWidth - 8)
         }
+        .frame(width: diameter, height: diameter)
     }
 
     private struct Seg {

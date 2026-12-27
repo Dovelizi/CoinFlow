@@ -75,9 +75,12 @@ struct VoiceWizardContainerView: View {
                     skipped: vm.skippedBillsRO,
                     totalParsed: vm.bills.count,
                     onDone: {
-                        // M7 修复问题 4：summary 阶段才统一入库
-                        _ = vm.finalizeAllToDatabase()
-                        dismiss()
+                        if vm.checkDuplicatesForConfirmed() {
+                            // 有重复 → 弹出 duplicate list sheet，不 dismiss
+                        } else {
+                            _ = vm.finalizeAllToDatabase()
+                            dismiss()
+                        }
                     }
                 )
 
@@ -100,6 +103,134 @@ struct VoiceWizardContainerView: View {
                 detent = Self.isRecording(newPhase) ? .medium : .large
             }
         }
+        .sheet(isPresented: Binding(
+            get: { vm.confirmedDuplicateResults != nil },
+            set: { if !$0 { vm.clearDuplicateResults() } }
+        )) {
+            duplicateBillListSheet
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+        }
+    }
+
+    // MARK: - Duplicate Bill List Sheet
+
+    private var duplicateBillListSheet: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                ScrollView {
+                    VStack(spacing: NotionTheme.space4) {
+                        if let results = vm.confirmedDuplicateResults {
+                            ForEach(results) { result in
+                                duplicateRow(result)
+                            }
+                        }
+                    }
+                    .padding(NotionTheme.space5)
+                }
+                duplicateBottomBar
+            }
+            .themedSheetSurface()
+            .navigationTitle("检测到重复记录")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("关闭") {
+                        vm.clearDuplicateResults()
+                    }
+                    .foregroundStyle(Color.inkPrimary)
+                }
+            }
+        }
+    }
+
+    private func duplicateRow(_ result: BillDuplicateResult) -> some View {
+        let isChecked = vm.checkedDuplicateIds.contains(result.id)
+        return HStack(spacing: NotionTheme.space4) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: NotionTheme.space3) {
+                    Text(result.bill.categoryName ?? "未分类")
+                        .font(NotionFont.bodyBold())
+                        .foregroundStyle(Color.inkPrimary)
+                    duplicateBadge(result.severity)
+                }
+                HStack(spacing: NotionTheme.space4) {
+                    if let amount = result.bill.amount {
+                        Text("¥" + AmountFormatter.display(amount))
+                            .font(NotionFont.small())
+                            .foregroundStyle(Color.inkSecondary)
+                    }
+                    if let note = result.bill.note, !note.isEmpty {
+                        Text(note)
+                            .font(NotionFont.micro())
+                            .foregroundStyle(Color.inkTertiary)
+                            .lineLimit(1)
+                    }
+                }
+            }
+            Spacer()
+            Toggle("", isOn: Binding(
+                get: { isChecked },
+                set: { checked in
+                    if checked {
+                        vm.checkedDuplicateIds.insert(result.id)
+                    } else {
+                        vm.checkedDuplicateIds.remove(result.id)
+                    }
+                }
+            ))
+            .labelsHidden()
+            .tint(Color.accentBlue)
+        }
+        .padding(NotionTheme.space5)
+        .background(
+            RoundedRectangle(cornerRadius: NotionTheme.radiusLG, style: .continuous)
+                .fill(Color.hoverBg)
+        )
+    }
+
+    private func duplicateBadge(_ severity: DuplicateSeverity) -> some View {
+        HStack(spacing: 3) {
+            Image(systemName: severity == .likely ? "exclamationmark.triangle.fill" : "info.circle.fill")
+                .font(.system(size: 10))
+            Text(severity == .likely ? "大概率重复" : "可能重复")
+                .font(.system(size: 11, weight: .medium))
+        }
+        .foregroundStyle(severity == .likely ? Color.dangerRed : Color(hex: "#E8A838"))
+        .padding(.horizontal, 6)
+        .padding(.vertical, 2)
+        .background(
+            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                .fill(severity == .likely
+                    ? Color.dangerRed.opacity(0.12)
+                    : Color(hex: "#E8A838").opacity(0.12))
+        )
+    }
+
+    private var duplicateBottomBar: some View {
+        VStack(spacing: 0) {
+            Rectangle().fill(Color.divider).frame(height: NotionTheme.borderWidth)
+            Button {
+                let count = vm.finalizeCheckedToDatabase(forceAddBillIds: vm.checkedDuplicateIds)
+                if count > 0 { Haptics.success() }
+                dismiss()
+            } label: {
+                Text("确认添加 (\(vm.checkedDuplicateIds.count))")
+                    .font(NotionFont.bodyBold())
+                    .foregroundStyle(Color.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 48)
+                    .background(
+                        RoundedRectangle(cornerRadius: NotionTheme.radiusLG)
+                            .fill(Color.accentBlue)
+                    )
+            }
+            .buttonStyle(.pressableSoft)
+            .padding(.horizontal, NotionTheme.space5)
+            .padding(.top, NotionTheme.space4)
+            .padding(.bottom, NotionTheme.space5)
+        }
+        .background(Color.appSheetCanvas)
     }
 
     private var isRecordingPhase: Bool {

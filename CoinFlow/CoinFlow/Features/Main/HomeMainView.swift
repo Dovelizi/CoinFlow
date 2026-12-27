@@ -118,7 +118,7 @@ struct HomeMainView: View {
                           matching: .images,
                           photoLibrary: .shared())
             .onChange(of: captureCoord.pickerItem) { item in
-                Task { await captureCoord.handle(item: item) }
+                Task<Void, Never> { await captureCoord.handle(item: item) }
             }
             .sheet(item: Binding(
                 get: { captureCoord.sourceImage.map { HomeCaptureSession(id: captureCoord.captureId, image: $0) } },

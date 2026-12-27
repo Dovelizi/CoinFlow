@@ -16,6 +16,7 @@ struct NewRecordModal: View {
     @State private var showTimePicker = false
     @State private var showLedgerPicker = false
     @State private var showPayerPicker = false
+    @State private var showBillGroupPicker = false
 
     /// 金额拦截彩蛋 toast：当 vm.amountClampedAt 变化时弹一次。
     /// 文案是金额超限的轻吐槽，用 DispatchWorkItem 控制 1.6s 自动消失。
@@ -92,6 +93,46 @@ struct NewRecordModal: View {
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
+        .sheet(isPresented: $showBillGroupPicker) {
+            BillGroupPickerSheet(
+                selectedId: vm.selectedBillGroup?.id,
+                onSelect: { vm.selectedBillGroup = $0 }
+            )
+            .presentationDetents([.medium, .large])
+        }
+        .alert("🔔 重复账单提示", isPresented: Binding(
+            get: { vm.pendingDuplicates != nil },
+            set: { if !$0 { vm.clearDuplicates() } }
+        )) {
+            Button("放弃", role: .cancel) { vm.clearDuplicates() }
+            Button("保存") {
+                Task {
+                    if let saved = await vm.forceSave() {
+                        Haptics.success()
+                        onSaved?(saved)
+                        dismiss()
+                    } else {
+                        Haptics.error()
+                    }
+                }
+            }
+        } message: {
+            Text(duplicateAlertMessage)
+        }
+    }
+
+    private var duplicateAlertMessage: String {
+        guard let dups = vm.pendingDuplicates,
+              let first = dups.first?.existingRecord else { return "" }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "zh_CN")
+        f.dateFormat = "M月d日 HH:mm"
+        let timeStr = f.string(from: first.occurredAt)
+        let amountStr = "¥" + AmountFormatter.display(first.amount)
+        let count = dups.count
+        return count == 1
+            ? "\(timeStr) 有一笔 \(amountStr) 的账单重复啦，请检查后提交"
+            : "\(timeStr) 有 \(count) 笔相同金额的账单重复啦，请检查后提交"
     }
 
     // MARK: - Clamped Toast（金额超限彩蛋）
@@ -366,6 +407,20 @@ struct NewRecordModal: View {
                     value: lockedLedgerName,
                     showChevron: false
                 )
+            }
+
+            // M13 账单分组（仅在个人账本下显示）
+            if vm.selectedAALedger == nil {
+                innerDivider
+                Button { showBillGroupPicker = true } label: {
+                    fieldRowContent(
+                        icon: "folder",
+                        label: "账单分组",
+                        value: vm.selectedBillGroup?.name ?? "日常消费",
+                        showChevron: true
+                    )
+                }
+                .buttonStyle(.pressableRow)
             }
 
             // M12 AA 支付人：仅在 AA 账本下出现。默认"我"，可切换为账本下其他成员或新增成员。
