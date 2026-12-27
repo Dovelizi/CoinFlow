@@ -142,6 +142,7 @@ enum RecordBitableMapper {
         case .ocrLLM:     return "截图OCR-LLM"
         case .voiceLocal: return "语音-本地"
         case .voiceCloud: return "语音-云端"
+        case .ai:         return "AI 记账"
         }
     }
 
@@ -177,6 +178,7 @@ enum RecordBitableMapper {
         case "截图OCR-LLM":     return .ocrLLM
         case "语音-本地":       return .voiceLocal
         case "语音-云端":       return .voiceCloud
+        case "AI 记账":         return .ai
         default:                return .manual
         }
     }

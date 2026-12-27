@@ -59,6 +59,17 @@ final class BillsVisionLLMClient {
             )
         }
 
+        /// DeepSeek：全 App 统一走 DeepSeek 最新 Flash（OpenAI 兼容入口）
+        static var deepseek: Config {
+            let cfg = AppConfig.shared
+            return Config(
+                baseURL: cfg.deepseekBaseURL,
+                apiKey:  cfg.visionLLMAPIKey,
+                model:   cfg.deepseekModel,
+                providerName: "deepseek-vision"
+            )
+        }
+
         /// Qwen-VL：阿里 DashScope OpenAI 兼容入口
         /// baseURL 已内建 `/compatible-mode/v1`；model 从 AppConfig.qwenVisionModel 读取
         static var qwen: Config {
@@ -83,16 +94,8 @@ final class BillsVisionLLMClient {
             )
         }
 
-        /// M7-Fix22：按 AppConfig.llmVisionProvider 自动选
-        static var active: Config {
-            switch AppConfig.shared.llmVisionProvider {
-            case .qwen:       return .qwen
-            case .doubao:     return .doubao
-            case .modelscope: return .modelscope
-            case .openai:     return .doubao   // openai 暂未落地
-            case .stub:       return .doubao
-            }
-        }
+        /// 全 App 已统一 DeepSeek
+        static var active: Config { .deepseek }
     }
 
     private let config: Config

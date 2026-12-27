@@ -27,7 +27,7 @@ DEPLOYMENT_TARGET = "16.0"
 # 因为 free 个人账号的 Team ID 每个 Apple ID 不同，且不在 keychain 里可读。
 # 注：DEVELOPMENT_TEAM 已固化到下方 build settings，如需更换团队请在 Xcode 中修改。
 SWIFT_VERSION = "5.9"
-DEVELOPMENT_TEAM = "LGH25UAN4G"
+DEVELOPMENT_TEAM = "2HYS3K22DG"
 
 # --------------------------------------------------------------------------
 # Source files (compiled into the app target)
@@ -44,6 +44,7 @@ SOURCE_FILES: list[str] = [
     "Theme/AmountTintStore.swift",
     "Config/AppConfig.swift",
     "Config/SystemConfigStore.swift",
+    "Config/DeepSeekModelRegistry.swift",
     "Data/Database/Schema.swift",
     "Data/Database/Migrations.swift",
     "Data/Database/DatabaseManager.swift",
@@ -118,6 +119,7 @@ SOURCE_FILES: list[str] = [
     "Features/Voice/BillsVisionLLMClient.swift",
     # M6 后期 — 全局 Tab 导航（3 tab + 左右滑动）
     "Features/Main/MainTabView.swift",
+    "Features/Main/LieflatStatsHubView.swift",
     "Features/Main/HomeMainView.swift",
     "Features/Main/StatsHubView.swift",
     # V2 — Stats 深度分析（8 子页面 + ViewModel + 色族 token）
@@ -135,6 +137,7 @@ SOURCE_FILES: list[str] = [
     "Features/Stats/Views/StatsBudgetView.swift",
     "Features/Stats/Views/StatsAABalanceView.swift",
     "Features/Stats/Views/StatsCategoryDetailView.swift",
+    "Features/Stats/Views/LieflatStatsReports.swift",
     # M6-B — 云服务真接入
     "Features/Voice/LLMTextClient.swift",
     "Features/Voice/BillsPromptBuilder.swift",
@@ -156,6 +159,11 @@ SOURCE_FILES: list[str] = [
     "Features/Settings/BillImport/BillImportPreviewView.swift",
     "Features/Settings/BillImport/BillImportPlatformPickerView.swift",
     "Features/Settings/BillImport/XLSXParser.swift",
+    # AI 记账 — DeepSeek 对话记账与分析
+    "Features/AI/AIFinanceContext.swift",
+    "Features/AI/AIAccountViewModel.swift",
+    "Features/AI/AIAccountView.swift",
+    "Features/AI/AIVoiceInputController.swift",
     # M9 — 飞书多维表格同步（取代 Firebase / E2EE）
     "Data/Feishu/FeishuConfig.swift",
     "Data/Feishu/FeishuTokenManager.swift",
@@ -171,9 +179,10 @@ SOURCE_FILES: list[str] = [
     "Theme/LiquidGlassATheme.swift",
     "Theme/LiquidGlassRealTheme.swift",
     # Theme — Animal Island 动森主题（2026-05-19 新增）
-    "Theme/AnimalIslandTheme.swift",
-    "Theme/AnimalIslandThemeModifiers.swift",
-    "Theme/AnimalIslandFont.swift",
+    # Theme — Lieflat Mono 主题（2026-12-27 新增）
+    "Theme/LieflatTheme.swift",
+    "Theme/LieflatIcon.swift",
+    "Theme/LieflatCharts.swift",
     # Common 工具（原未注册）
     "Features/Common/TabBarVisibility.swift",
     "Features/Common/InteractivePopEnabler.swift",

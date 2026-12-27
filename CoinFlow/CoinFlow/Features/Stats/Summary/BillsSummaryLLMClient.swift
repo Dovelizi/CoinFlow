@@ -26,35 +26,10 @@ struct BillsSummaryLLMClient {
     static func active() -> BillsSummaryLLMClient? {
         let cfg = AppConfig.shared
         guard cfg.isLLMTextConfigured else { return nil }
-        switch cfg.llmTextProvider {
-        case .stub:
-            return nil
-        case .deepseek:
-            return .init(providerName: "deepseek",
-                         baseURL: cfg.deepseekBaseURL,
-                         model: cfg.deepseekModel,
-                         apiKey: cfg.deepseekAPIKey)
-        case .openai:
-            return .init(providerName: "openai",
-                         baseURL: cfg.openAIBaseURL,
-                         model: cfg.openAIModel,
-                         apiKey: cfg.openAIKey)
-        case .doubao:
-            return .init(providerName: "doubao",
-                         baseURL: cfg.doubaoBaseURL,
-                         model: cfg.doubaoEndpointID,
-                         apiKey: cfg.doubaoAPIKey)
-        case .qwen:
-            return .init(providerName: "qwen",
-                         baseURL: cfg.qwenBaseURL,
-                         model: cfg.qwenModel,
-                         apiKey: cfg.qwenAPIKey)
-        case .modelscope:
-            return .init(providerName: "modelscope",
-                         baseURL: cfg.modelScopeBaseURL,
-                         model: cfg.modelScopeTextModel,
-                         apiKey: cfg.modelScopeToken)
-        }
+        return .init(providerName: "deepseek",
+                     baseURL: cfg.deepseekBaseURL,
+                     model: cfg.deepseekModel,
+                     apiKey: cfg.deepseekAPIKey)
     }
 
     /// 发起一次 chat completion（system + user 双消息）。

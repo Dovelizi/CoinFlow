@@ -93,6 +93,7 @@ final class RecordDetailViewModel: ObservableObject {
         case .ocrLLM:      return "大模型 OCR"
         case .voiceLocal:  return "本地语音"
         case .voiceCloud:  return "云端语音"
+        case .ai:          return "AI 记账"
         }
     }
 

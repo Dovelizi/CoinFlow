@@ -22,7 +22,42 @@ struct AASplitListView: View {
         self.embedded = embedded
     }
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ObservedObject private var lieflatStore = LGAThemeStore.shared
+    @State private var lieflatShown = false
+
+    private var isLieflat: Bool { LGAThemeRuntime.isLieflat }
+    private var palette: LieflatPalette { LieflatPalette.current }
+
     var body: some View {
+        Group {
+            if isLieflat {
+                lieflatContent
+            } else {
+                legacyContent
+            }
+        }
+        .background(ThemedBackgroundLayer(kind: .stats))
+        .navigationDestination(for: AASplitListDestination.self) { dest in
+            AASplitDetailView(ledgerId: dest.ledgerId)
+        }
+        .modifier(EmbedAwareNavModifier(embedded: embedded))
+        .onAppear {
+            vm.reload()
+            if isLieflat { lieflatShown = true }
+        }
+        .sheet(isPresented: $showCreate) {
+            AASplitCreateSheet(onCreated: { _ in
+                showCreate = false
+                vm.reload()
+            })
+            .presentationDetents([.medium, .large])
+        }
+    }
+
+    // MARK: - Legacy（非 Lieflat 主题保持原样）
+
+    private var legacyContent: some View {
         VStack(spacing: 0) {
             // 顶部 navBar 始终显示——独立路由 / Tab 嵌入两种场景都有创建入口
             StatsSubNavBar(
@@ -89,19 +124,245 @@ struct AASplitListView: View {
             .scrollContentBackground(.hidden)
             .environment(\.defaultMinListRowHeight, 0)
         }
-        .background(ThemedBackgroundLayer(kind: .stats))
-        .navigationDestination(for: AASplitListDestination.self) { dest in
-            AASplitDetailView(ledgerId: dest.ledgerId)
+    }
+
+    // MARK: - Lieflat Mono · AA 分账
+
+    private var lieflatContent: some View {
+        VStack(spacing: 0) {
+            lieflatHeader
+            lieflatFilterTabs
+            if vm.filteredItems.isEmpty {
+                lieflatEmptyState
+            } else {
+                lieflatList
+            }
         }
-        .modifier(EmbedAwareNavModifier(embedded: embedded))
-        .onAppear { vm.reload() }
-        .sheet(isPresented: $showCreate) {
-            AASplitCreateSheet(onCreated: { _ in
-                showCreate = false
-                vm.reload()
-            })
-            .presentationDetents([.medium, .large])
+    }
+
+    private var lieflatHeader: some View {
+        let p = palette
+        return VStack(alignment: .leading, spacing: 8) {
+            Text("AA SPLIT · 共享账本")
+                .font(LieflatFont.eyebrow(9.5))
+                .tracking(1.4)
+                .foregroundStyle(p.inkTertiary)
+            HStack(alignment: .center, spacing: 10) {
+                if !embedded {
+                    Button {
+                        dismiss()
+                    } label: {
+                        Text("←")
+                            .font(LieflatFont.title(18))
+                            .foregroundStyle(p.ink)
+                            .frame(width: 28, height: 32)
+                    }
+                    .buttonStyle(.plain)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("AA 分账")
+                        .font(LieflatFont.display(30))
+                        .foregroundStyle(p.ink)
+                    Text(subtitle)
+                        .font(LieflatFont.small(11))
+                        .foregroundStyle(p.inkTertiary)
+                }
+                Spacer()
+                Button {
+                    Haptics.tap()
+                    showCreate = true
+                } label: {
+                    LieflatIcon(name: .add, size: 20, color: p.ink, hairColor: p.inkSecondary)
+                        .frame(width: 32, height: 32)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("新建分账")
+            }
         }
+        .padding(.horizontal, 18)
+        .padding(.top, 10)
+        .padding(.bottom, 10)
+    }
+
+    @Environment(\.dismiss) private var dismiss
+
+    private var lieflatFilterTabs: some View {
+        let p = palette
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(AASplitListFilter.allCases) { f in
+                    let active = vm.filter == f
+                    Button {
+                        Haptics.select()
+                        withAnimation(LieflatMotion.quarticOut(duration: 0.45)) { vm.filter = f }
+                    } label: {
+                        Text(f.displayName)
+                            .font(active ? LieflatFont.headline(11.5) : LieflatFont.body(11.5))
+                            .foregroundStyle(active ? p.bg : p.inkSecondary)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(
+                                Capsule(style: .continuous)
+                                    .fill(active ? p.ink : Color.clear)
+                            )
+                            .overlay(
+                                Capsule(style: .continuous)
+                                    .stroke(active ? Color.clear : p.hairline, lineWidth: 1)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 18)
+        }
+        .frame(height: 40)
+    }
+
+    private var lieflatList: some View {
+        List {
+            ForEach(Array(vm.filteredItems.enumerated()), id: \.element.id) { idx, item in
+                ZStack {
+                    NavigationLink(value: AASplitListDestination(ledgerId: item.ledger.id)) {
+                        EmptyView()
+                    }
+                    .opacity(0)
+                    lieflatLedgerCard(item)
+                }
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+                .listRowInsets(EdgeInsets(top: 0, leading: 18, bottom: 14, trailing: 18))
+                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                    Button(role: .destructive) {
+                        vm.softDelete(id: item.ledger.id)
+                    } label: {
+                        Label("删除", systemImage: "trash")
+                    }
+                }
+                .opacity(lieflatShown ? 1 : 0)
+                .offset(y: lieflatShown ? 0 : 10)
+                .animation(
+                    LieflatMotion.reveal(reduceMotion, delay: LieflatMotion.staggerDelay(idx, step: 0.075, max: 8), duration: 0.7),
+                    value: lieflatShown
+                )
+            }
+            if let err = vm.loadError {
+                Text(err)
+                    .font(LieflatFont.small(11))
+                    .foregroundStyle(palette.inkSecondary)
+                    .padding()
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            }
+            Color.clear.frame(height: 84).listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(EdgeInsets())
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .environment(\.defaultMinListRowHeight, 0)
+        .padding(.top, 6)
+    }
+
+    private func lieflatLedgerCard(_ item: AASplitListItem) -> some View {
+        let p = palette
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Text(item.ledger.name)
+                    .font(LieflatFont.headline(16))
+                    .foregroundStyle(p.ink)
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                Text(lieflatStatusText(item.status))
+                    .font(LieflatFont.eyebrow(8.5))
+                    .foregroundStyle(item.status == .settling ? p.ink : p.inkSecondary)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .overlay(
+                        Capsule().stroke(item.status == .settling ? p.ink.opacity(0.5) : p.hairline, lineWidth: 1)
+                    )
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("¥" + StatsFormat.decimalGrouped(item.totalAmount))
+                    .font(LieflatFont.number(26, weight: .bold))
+                    .foregroundStyle(p.ink)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                Spacer()
+                Text("\(item.recordCount) 笔")
+                    .font(LieflatFont.small(11))
+                    .foregroundStyle(p.inkTertiary)
+            }
+            Rectangle().fill(p.hairline).frame(height: 1)
+            HStack(spacing: 6) {
+                if let last = item.lastRecordAt {
+                    LieflatIcon(name: .records, size: 13, color: p.inkTertiary, hairColor: p.inkFaint)
+                    Text("最近 \(lieflatRelative(last))")
+                        .font(LieflatFont.micro(10))
+                        .foregroundStyle(p.inkTertiary)
+                } else {
+                    Text("尚无流水")
+                        .font(LieflatFont.micro(10))
+                        .foregroundStyle(p.inkTertiary)
+                }
+                Spacer()
+                if item.memberCount > 0 {
+                    LieflatIcon(name: .me, size: 13, color: p.inkTertiary, hairColor: p.inkFaint)
+                    Text("\(item.memberCount) 人")
+                        .font(LieflatFont.micro(10))
+                        .foregroundStyle(p.inkTertiary)
+                }
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(p.card))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(p.hairline, lineWidth: 1))
+    }
+
+    private func lieflatStatusText(_ s: AAStatus) -> String {
+        switch s {
+        case .recording: return "分账记录中"
+        case .settling:  return "分账结算中"
+        case .completed: return "已完成"
+        }
+    }
+
+    private func lieflatRelative(_ d: Date) -> String {
+        let f = RelativeDateTimeFormatter()
+        f.locale = Locale(identifier: "zh_CN")
+        f.unitsStyle = .short
+        return f.localizedString(for: d, relativeTo: Date())
+    }
+
+    private var lieflatEmptyState: some View {
+        let p = palette
+        return VStack(spacing: 12) {
+            Spacer()
+            LieflatIcon(name: .aa, size: 44, color: p.inkTertiary, hairColor: p.inkFaint)
+            Text(emptyTitle)
+                .font(LieflatFont.headline(15))
+                .foregroundStyle(p.ink)
+            Text("把旅游、聚餐等场景的多笔流水记到一处，结算时一键回写到个人账单")
+                .font(LieflatFont.small(12))
+                .foregroundStyle(p.inkTertiary)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 36)
+            Button {
+                Haptics.tap()
+                showCreate = true
+            } label: {
+                Text("立即创建")
+                    .font(LieflatFont.headline(13))
+                    .foregroundStyle(p.bg)
+                    .padding(.horizontal, 22)
+                    .padding(.vertical, 10)
+                    .background(Capsule(style: .continuous).fill(p.ink))
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 4)
+            Spacer()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .opacity(lieflatShown ? 1 : 0)
+        .animation(LieflatMotion.reveal(reduceMotion, duration: 0.65), value: lieflatShown)
     }
 
     private var subtitle: String {

@@ -105,8 +105,12 @@ final class AmountTintStore: ObservableObject {
 
     // MARK: - 便捷颜色访问
 
-    var incomeColor: Color { Color(hex: palette.incomeHex) }
-    var expenseColor: Color { Color(hex: palette.expenseHex) }
+    var incomeColor: Color {
+        LGAThemeRuntime.isLieflat ? LieflatPalette.current.amountPositive : Color(hex: palette.incomeHex)
+    }
+    var expenseColor: Color {
+        LGAThemeRuntime.isLieflat ? LieflatPalette.current.amountNegative : Color(hex: palette.expenseHex)
+    }
 
     /// 统一入口：按 CategoryKind 返回
     func color(for kind: CategoryKind) -> Color {

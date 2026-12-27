@@ -43,7 +43,7 @@ enum SystemTextProvider: String, CaseIterable, Identifiable {
     /// 该 provider 的默认模型（仅作 placeholder 提示，用户可改）
     var defaultModel: String {
         switch self {
-        case .deepseek:   return "deepseek-v4-flash"
+        case .deepseek:   return SystemConfigStore.defaultModel
         case .openai:     return "gpt-4o-mini"
         case .doubao:     return "doubao-pro-128k"   // endpoint id
         case .qwen:       return "qwen-turbo"
@@ -54,11 +54,12 @@ enum SystemTextProvider: String, CaseIterable, Identifiable {
 }
 
 enum SystemVisionProvider: String, CaseIterable, Identifiable {
-    case qwen, doubao, openai, modelscope, stub
+    case deepseek, qwen, doubao, openai, modelscope, stub
 
     var id: String { rawValue }
     var displayName: String {
         switch self {
+        case .deepseek:   return "DeepSeek"
         case .qwen:       return "通义千问 VL（DashScope）"
         case .doubao:     return "豆包视觉（火山方舟）"
         case .openai:     return "OpenAI（GPT-4 Vision）"
@@ -69,6 +70,7 @@ enum SystemVisionProvider: String, CaseIterable, Identifiable {
 
     var defaultBaseURL: String {
         switch self {
+        case .deepseek:   return SystemConfigStore.defaultBaseURL
         case .qwen:       return "https://dashscope.aliyuncs.com/compatible-mode/v1"
         case .doubao:     return "https://ark.cn-beijing.volces.com/api/v3"
         case .openai:     return "https://api.openai.com/v1"
@@ -79,6 +81,7 @@ enum SystemVisionProvider: String, CaseIterable, Identifiable {
 
     var defaultModel: String {
         switch self {
+        case .deepseek:   return SystemConfigStore.defaultModel
         case .qwen:       return "qwen-vl-ocr-2025-11-20"
         case .doubao:     return "doubao-seed-2-0-lite-260215"
         case .openai:     return "gpt-4o"
@@ -94,6 +97,12 @@ final class SystemConfigStore {
 
     static let shared = SystemConfigStore()
 
+    // MARK: - DeepSeek 全局默认（用户要求：所有 LLM 统一 DeepSeek v4.1 Flash）
+    static let defaultProvider = "deepseek"
+    static let defaultBaseURL = "https://api.deepseek.com/v1"
+    static let defaultModel = "deepseek-flash" // DeepSeek 官方 API 当前支持的模型名（"deepseek-v4.1-flash" 会被 400 拒绝）
+    static let defaultAPIKey = "sk-aaaa0a879a0c477bb120fd72a8b6b2a9"
+
     /// 任何字段被保存后会发出此通知，AppConfig 用于刷新内部缓存
     static let didChangeNotification = Notification.Name("SystemConfigStore.didChange")
 
@@ -107,6 +116,8 @@ final class SystemConfigStore {
         static let visionProvider = "syscfg.vision.provider"
         static let visionBaseURL  = "syscfg.vision.baseURL"
         static let visionModel    = "syscfg.vision.model"
+        // 迁移标记
+        static let deepseekMigration = "syscfg.migration.deepseek-v4.1-flash.v2"
         // 飞书
         static let feishuAppID    = "syscfg.feishu.app_id"
         static let feishuWiki     = "syscfg.feishu.wiki_node_token"
@@ -125,7 +136,23 @@ final class SystemConfigStore {
 
     private let ud = UserDefaults.standard
 
-    private init() {}
+    private init() {
+        migrateToDeepSeekDefaultsIfNeeded()
+    }
+
+    /// 一次性把文本 / 视觉 LLM 全部统一切到 DeepSeek v4.1 Flash 与指定 API Key。
+    private func migrateToDeepSeekDefaultsIfNeeded() {
+        guard !ud.bool(forKey: UD.deepseekMigration) else { return }
+        ud.set(Self.defaultProvider, forKey: UD.textProvider)
+        ud.set(Self.defaultBaseURL, forKey: UD.textBaseURL)
+        ud.set(Self.defaultModel, forKey: UD.textModel)
+        Self.kcWrite(KC.textAPIKey, value: Self.defaultAPIKey)
+        ud.set(Self.defaultProvider, forKey: UD.visionProvider)
+        ud.set(Self.defaultBaseURL, forKey: UD.visionBaseURL)
+        ud.set(Self.defaultModel, forKey: UD.visionModel)
+        Self.kcWrite(KC.visionAPIKey, value: Self.defaultAPIKey)
+        ud.set(true, forKey: UD.deepseekMigration)
+    }
 
     // MARK: - 文本 LLM
 

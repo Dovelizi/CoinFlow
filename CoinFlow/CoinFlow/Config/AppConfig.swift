@@ -20,7 +20,7 @@ final class AppConfig {
         case deepseek, openai, doubao, qwen, modelscope, stub
     }
     enum LLMVisionProvider: String {
-        case qwen, doubao, openai, modelscope, stub
+        case deepseek, qwen, doubao, openai, modelscope, stub
     }
 
     // MARK: - Storage（指向新的 SystemConfigStore）
@@ -42,27 +42,28 @@ final class AppConfig {
 
     // MARK: - LLM Text provider
 
-    var llmTextProvider: LLMTextProvider {
-        LLMTextProvider(rawValue: store.textProvider.rawValue) ?? .stub
-    }
+    // 全 App 已统一为 DeepSeek：对外 API 保持原签名，但永远指向 DeepSeek。
+    var llmTextProvider: LLMTextProvider { .deepseek }
 
     var isLLMTextConfigured: Bool {
-        store.isTextConfigured
+        !deepseekAPIKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    var llmVisionProvider: LLMVisionProvider {
-        LLMVisionProvider(rawValue: store.visionProvider.rawValue) ?? .stub
-    }
+    var llmVisionProvider: LLMVisionProvider { .deepseek }
 
     var isLLMVisionConfigured: Bool {
-        store.isVisionConfigured
+        !visionLLMAPIKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     // MARK: - DeepSeek
-    /// 仅当当前 textProvider == .deepseek 时返回用户填值；否则返回空，避免误用。
-    var deepseekAPIKey: String  { textKey(for: .deepseek) }
-    var deepseekBaseURL: String { textBase(for: .deepseek, fallback: "https://api.deepseek.com/v1") }
-    var deepseekModel: String   { textModel(for: .deepseek, fallback: "deepseek-v4-flash") }
+    /// 统一使用 DeepSeek：key 来自文本 LLM 配置。
+    var deepseekAPIKey: String  { store.textAPIKey }
+    var deepseekBaseURL: String {
+        let v = store.textBaseURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        return v.isEmpty ? "https://api.deepseek.com/v1" : v
+    }
+    /// 始终取最新解析出的 DeepSeek Flash / 用户选定模型。
+    var deepseekModel: String   { DeepSeekModelRegistry.currentModelID() }
 
     // MARK: - OpenAI
     var openAIKey: String     { textKey(for: .openai) }
@@ -108,17 +109,20 @@ final class AppConfig {
 
     // MARK: - 视觉 LLM 直接访问入口（供 BillsVisionLLMClient 等使用）
     /// 当前激活的视觉 LLM 凭据（由 SystemConfigStore.visionProvider 决定）
-    var visionLLMBaseURL: String { resolveVisionBaseURL() }
-    var visionLLMAPIKey: String  { store.visionAPIKey }
-    var visionLLMModel: String   { resolveVisionModel() }
+    var visionLLMBaseURL: String { deepseekBaseURL }
+    var visionLLMAPIKey: String {
+        let text = store.textAPIKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? store.visionAPIKey : store.textAPIKey
+    }
+    var visionLLMModel: String   { DeepSeekModelRegistry.currentModelID() }
 
     // MARK: - Debug
     var sourceDescription: String { "SystemConfigStore（用户配置）" }
 
     func configurationSummary() -> [(name: String, ok: Bool)] {
         [
-            ("LLM 文本 (\(llmTextProvider.rawValue))", isLLMTextConfigured),
-            ("LLM 视觉 (\(llmVisionProvider.rawValue))", isLLMVisionConfigured)
+            ("DeepSeek 文本 (\(deepseekModel))", isLLMTextConfigured),
+            ("DeepSeek 视觉 (\(visionLLMModel))", isLLMVisionConfigured)
         ]
     }
 
@@ -146,6 +150,7 @@ final class AppConfig {
         let v = store.visionBaseURL
         if !v.isEmpty { return v }
         switch store.visionProvider {
+        case .deepseek:   return "https://api.deepseek.com/v1"
         case .qwen:       return "https://dashscope.aliyuncs.com/compatible-mode/v1"
         case .doubao:     return "https://ark.cn-beijing.volces.com/api/v3"
         case .openai:     return "https://api.openai.com/v1"
@@ -158,6 +163,7 @@ final class AppConfig {
         let v = store.visionModel
         if !v.isEmpty { return v }
         switch store.visionProvider {
+        case .deepseek:   return "deepseek-flash"
         case .qwen:       return "qwen-vl-ocr-2025-11-20"
         case .doubao:     return "doubao-seed-2-0-lite-260215"
         case .openai:     return "gpt-4o"

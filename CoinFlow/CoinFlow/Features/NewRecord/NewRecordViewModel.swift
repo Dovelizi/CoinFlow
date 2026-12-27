@@ -247,6 +247,11 @@ final class NewRecordViewModel: ObservableObject {
 
     // MARK: - Categories
 
+    /// 供外部（如截图识别后自动建类）触发重新加载当前方向的可选分类。
+    func reloadCategories() {
+        loadCategories()
+    }
+
     private func loadCategories() {
         do {
             availableCategories = try SQLiteCategoryRepository.shared

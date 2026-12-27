@@ -17,6 +17,7 @@ struct CoinFlowApp: App {
 
     @StateObject private var appState = AppState()
     @StateObject private var amountTint = AmountTintStore.shared
+    @StateObject private var themeStore = LGAThemeStore.shared
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
@@ -78,7 +79,15 @@ struct CoinFlowApp: App {
             // LGA 主题根背景：开关启用时整树最底层叠 LiquidGlassABackground，
             // 锁屏/隐私 shield 也会跟随；关闭时不渲染任何背景，保持原 Notion 视觉零变化。
             .themedRootBackground()
-            .preferredColorScheme(LGAThemeStore.shared.kind == .animalIsland ? .light : .dark)
+            .preferredColorScheme(preferredScheme)
+        }
+    }
+
+    /// 主题亮暗：Lieflat Mono 用浅色纸面，其余走深色
+    private var preferredScheme: ColorScheme {
+        switch themeStore.kind {
+        case .lieflat: return .light
+        default: return .dark
         }
     }
 }

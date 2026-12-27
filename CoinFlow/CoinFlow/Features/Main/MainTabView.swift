@@ -13,6 +13,7 @@ import SwiftUI
 enum AppTab: String, CaseIterable, Hashable {
     case home    = "首页"
     case records = "账单"
+    case ai      = "AI 记账"
     case aaSplit = "AA"
     case stats   = "统计"
     case me      = "我的"
@@ -21,6 +22,7 @@ enum AppTab: String, CaseIterable, Hashable {
         switch self {
         case .home:    return "house"
         case .records: return "list.bullet.rectangle.portrait"
+        case .ai:      return "sparkles"
         case .aaSplit: return "person.2"
         case .stats:   return "chart.pie"
         case .me:      return "person.circle"
@@ -31,6 +33,7 @@ enum AppTab: String, CaseIterable, Hashable {
         switch self {
         case .home:    return "house.fill"
         case .records: return "list.bullet.rectangle.portrait.fill"
+        case .ai:      return "sparkles"
         case .aaSplit: return "person.2.fill"
         case .stats:   return "chart.pie.fill"
         case .me:      return "person.circle.fill"
@@ -62,6 +65,14 @@ struct MainTabView: View {
     @StateObject private var coordinator = MainCoordinator()
     @StateObject private var tabBarVisibility = TabBarVisibility()
     @EnvironmentObject private var amountTint: AmountTintStore
+    @ObservedObject private var lieflatStore = LGAThemeStore.shared
+    /// AA 分账开关（UserDefaults 镜像，DB 权威值由 AppState.bootstrap 对齐）
+    @AppStorage("features.aa_split_enabled_mirror") private var aaSplitEnabled: Bool = true
+
+    /// 当前启用的 tab（关闭 AA 分账时移除 .aaSplit）
+    private var visibleTabs: [AppTab] {
+        aaSplitEnabled ? AppTab.allCases : AppTab.allCases.filter { $0 != .aaSplit }
+    }
 
     /// 每个 tab 在 tabbar 内部的水平位置（midX、width）
     @State private var tabFrames: [TabFrame] = []
@@ -87,6 +98,26 @@ struct MainTabView: View {
     /// 这样所有一级 tab 在键盘弹起时都自动收起 TabBar，避免悬浮按钮气泡被键盘往上顶。
     @State private var keyboardHidingTabBar: Bool = false
 
+    private var isLieflat: Bool { LGAThemeRuntime.isLieflat }
+
+    #if DEBUG
+    private static func debugTab(_ raw: String) -> AppTab? {
+        switch raw.lowercased() {
+        case "home": return .home
+        case "records": return .records
+        case "ai": return .ai
+        case "aa": return .aaSplit
+        case "stats": return .stats
+        case "me": return .me
+        default: return nil
+        }
+    }
+    #endif
+
+    private var tabTransitionAnimation: Animation {
+        isLieflat ? Motion.respect(LieflatMotion.quarticOut(duration: 0.55)) : Motion.respect(Motion.smooth)
+    }
+
     var body: some View {
         ZStack(alignment: .bottom) {
             ZStack {
@@ -95,12 +126,18 @@ struct MainTabView: View {
                     HomeMainView(switchTab: { switchTo($0) }, coordinator: coordinator)
                 case .records:
                     RecordsListView(coordinator: coordinator)
+                case .ai:
+                    AIAccountView()
                 case .aaSplit:
                     NavigationStack {
                         AASplitListView(embedded: true)
                     }
                 case .stats:
-                    StatsHubView()
+                    if isLieflat {
+                        LieflatStatsHubView()
+                    } else {
+                        StatsHubView()
+                    }
                 case .me:
                     NavigationStack {
                         SettingsView(embeddedInTab: true)
@@ -126,7 +163,7 @@ struct MainTabView: View {
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .environmentObject(tabBarVisibility)
-            .animation(Motion.respect(Motion.smooth), value: selected)
+            .animation(tabTransitionAnimation, value: selected)
 
             if tabBarVisibility.isVisible {
                 customTabBar
@@ -135,6 +172,25 @@ struct MainTabView: View {
                         insertion: .move(edge: .bottom).combined(with: .opacity),
                         removal: .opacity
                     ))
+            }
+        }
+        // DEBUG 截图钩子：先落在首页让 AppState 完成 DB 打开，再切到指定 tab
+        .task {
+            #if DEBUG
+            if let raw = ProcessInfo.processInfo.environment["COINFLOW_INITIAL_TAB"],
+               let tab = Self.debugTab(raw), tab != .home,
+               (aaSplitEnabled || tab != .aaSplit) {
+                try? await Task.sleep(nanoseconds: 1_600_000_000)
+                selected = tab
+            }
+            #endif
+        }
+        .onChange(of: aaSplitEnabled) { enabled in
+            if !enabled {
+                tabFrames.removeAll { $0.tab == .aaSplit }
+                dragAnchorTab = dragAnchorTab == .aaSplit ? .home : dragAnchorTab
+                hoverTab = hoverTab == .aaSplit ? .home : hoverTab
+                if selected == .aaSplit { switchTo(.home) }
             }
         }
         // 全局订阅 ScreenshotInbox：快捷指令 Intent 把截图放剪贴板后，CoinFlowApp
@@ -180,11 +236,12 @@ struct MainTabView: View {
     /// - 实际过渡由外层 .transition(.asymmetric(...)) + .animation(value: selected) 驱动
     private func switchTo(_ tab: AppTab) {
         guard tab != selected else { return }
-        if let from = AppTab.allCases.firstIndex(of: selected),
-           let to = AppTab.allCases.firstIndex(of: tab) {
+        guard visibleTabs.contains(tab) else { return }
+        if let from = visibleTabs.firstIndex(of: selected),
+           let to = visibleTabs.firstIndex(of: tab) {
             lastDirectionReversed = to < from
         }
-        withAnimation(Motion.respect(Motion.smooth)) {
+        withAnimation(tabTransitionAnimation) {
             selected = tab
         }
         tabBarVisibility.forceShow()
@@ -196,8 +253,8 @@ struct MainTabView: View {
         // indicator 挂到 overlay —— 不受 fixedSize 锁死的 frame 限制，
         // 放大后可以自由凸出 tab bar 上下左右四个方向（参考图独立气泡视觉）
         // Liquid Glass 主题的 .glassEffect() 是前景层，indicator 必须在 overlay 中才能不被玻璃遮盖
-        HStack(spacing: NotionTheme.space3) {
-            ForEach(AppTab.allCases, id: \.self) { tab in
+        HStack(spacing: isLieflat && visibleTabs.count > 5 ? 2 : NotionTheme.space3) {
+            ForEach(visibleTabs, id: \.self) { tab in
                 tabItem(tab, selected: tab == effectiveSelectedTab)
                     .background(tabFrameReader(for: tab))
                     .onTapGesture {
@@ -205,7 +262,7 @@ struct MainTabView: View {
                     }
             }
         }
-        .padding(.horizontal, NotionTheme.space4)
+        .padding(.horizontal, isLieflat && visibleTabs.count > 5 ? 12 : NotionTheme.space4)
         .padding(.vertical, NotionTheme.space4)
         .appTabPillBackground()
         .contentShape(Capsule())
@@ -216,7 +273,7 @@ struct MainTabView: View {
                 .allowsHitTesting(false)
         )
         .onPreferenceChange(TabFramesKey.self) { frames in
-            self.tabFrames = frames
+            self.tabFrames = frames.filter { aaSplitEnabled || $0.tab != .aaSplit }
         }
         // 拖拽手势：UIKit 桥接，避免 .glassEffect(.interactive) 吞 SwiftUI gesture
         .background(
@@ -247,25 +304,35 @@ struct MainTabView: View {
     @ViewBuilder
     private var indicatorView: some View {
         if let frame = currentIndicatorFrame {
-            indicatorShape(highlighted: isDragging)
-                .frame(width: frame.width, height: frame.height)
-                // 拖动时显著放大成独立浮起气泡（容许横向略超出单 tab——参考图也是这样）
-                .scaleEffect(x: isDragging ? 1.28 : 1.0,
-                             y: isDragging ? 1.85 : 1.0,
-                             anchor: .center)
-                .shadow(color: Color.black.opacity(isDragging ? 0.45 : 0),
-                        radius: isDragging ? 20 : 0,
-                        x: 0,
-                        y: isDragging ? 10 : 0)
-                .position(x: frame.midX, y: frame.midY)
-                // zIndex 提升确保浮起的浅色气泡盖在所有 tab content 之上
-                .zIndex(isDragging ? 10 : 0)
-                // 静态切换走 smooth spring；拖动期间禁用 implicit animation 实现"跟手"
-                .animation(isDragging ? nil : Motion.respect(Motion.smooth),
-                           value: frame.midX)
-                // 缩放/阴影/填充专门走一个轻量 spring，与位移动画解耦
-                .animation(.spring(response: 0.32, dampingFraction: 0.72),
-                           value: isDragging)
+            if isLieflat {
+                // Lieflat：选中态由 tab item 自身的反色墨胶囊绘制（在内容下层）。
+                // indicator 仅在拖动时以发丝描边胶囊出现，避免遮住选中项的图标/文字。
+                if isDragging {
+                    Capsule(style: .continuous)
+                        .strokeBorder(LieflatPalette.current.ink.opacity(0.38), lineWidth: 1)
+                        .frame(width: frame.width + 8, height: frame.height)
+                        .position(x: frame.midX, y: frame.midY)
+                }
+            } else {
+                indicatorShape(highlighted: isDragging)
+                    .frame(width: frame.width, height: frame.height)
+                    // 拖动时显著放大成独立浮起气泡（容许横向略超出单 tab——参考图也是这样）
+                    .scaleEffect(x: isDragging ? 1.28 : 1.0,
+                                 y: isDragging ? 1.85 : 1.0,
+                                 anchor: .center)
+                    .shadow(color: Color.black.opacity(isDragging ? 0.45 : 0),
+                            radius: isDragging ? 20 : 0,
+                            x: 0,
+                            y: isDragging ? 10 : 0)
+                    .position(x: frame.midX, y: frame.midY)
+                    // zIndex 提升确保浮起的浅色气泡盖在所有 tab content 之上
+                    .zIndex(isDragging ? 10 : 0)
+                    // 静态切换走 smooth spring；拖动期间禁用 implicit animation 实现"跟手"
+                    .animation(isDragging ? nil : tabTransitionAnimation,
+                               value: frame.midX)
+                    .animation(.spring(response: 0.32, dampingFraction: 0.72),
+                               value: isDragging)
+            }
         }
     }
 
@@ -275,17 +342,9 @@ struct MainTabView: View {
     /// - 按住放大状态（highlighted = true）：浅色高对比，独立浮起气泡
     @ViewBuilder
     private func indicatorShape(highlighted: Bool) -> some View {
-        if LGAThemeRuntime.isAnimalIsland {
+        if LGAThemeRuntime.isLieflat {
             Capsule()
-                .fill(highlighted
-                      ? AnimalIslandTheme.primaryColor.opacity(0.28)
-                      : AnimalIslandTheme.primaryColor.opacity(0.16))
-                .overlay(
-                    Capsule().strokeBorder(
-                        highlighted ? AnimalIslandTheme.primaryColor.opacity(0.6)
-                                    : AnimalIslandTheme.borderColor.opacity(0.55),
-                        lineWidth: highlighted ? 2 : 1.5)
-                )
+                .fill(LieflatPalette.current.inverseFill.opacity(highlighted ? 1.0 : 1.0))
         } else if LGAThemeRuntime.isEnabled {
             Capsule()
                 .fill(highlighted
@@ -367,7 +426,9 @@ struct MainTabView: View {
         let x = base.midX + translation
         if let nearest = nearestTab(forIndicatorMidX: x), nearest != hoverTab {
             // hoverTab 切换走轻 spring，让 tab item 的宽态/窄态平滑变形
-            withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+            withAnimation(isLieflat
+                          ? Motion.respect(LieflatMotion.quarticOut(duration: 0.45))
+                          : .spring(response: 0.28, dampingFraction: 0.86)) {
                 hoverTab = nearest
             }
         }
@@ -392,7 +453,7 @@ struct MainTabView: View {
         // 这里需要让 currentIndicatorFrame 在动画中从 base.midX + translation 平滑过渡到 target.midX。
         // 做法：把 dragAnchorTab 改为 target，dragTranslation 清零，isDragging = false——
         // 这样 indicator 位置从"anchor.midX + translation"变为"target.midX + 0"，动画平滑
-        withAnimation(Motion.respect(Motion.smooth)) {
+        withAnimation(tabTransitionAnimation) {
             dragAnchorTab = target
             dragTranslation = 0
             isDragging = false
@@ -416,7 +477,9 @@ struct MainTabView: View {
     /// 已不再带胶囊背景，改由顶层 indicator overlay 提供
     @ViewBuilder
     private func tabItem(_ tab: AppTab, selected: Bool) -> some View {
-        if selected {
+        if isLieflat {
+            lieflatTabItem(tab, selected: selected)
+        } else if selected {
             HStack(spacing: 6) {
                 Image(systemName: tab.iconFilled)
                     .font(.system(size: 16, weight: .regular))
@@ -433,6 +496,43 @@ struct MainTabView: View {
                 .font(.system(size: 18, weight: .regular))
                 .foregroundStyle(Color.inkSecondary)
                 .padding(.horizontal, NotionTheme.space6)
+                .padding(.vertical, 10)
+                .contentShape(Rectangle())
+                .accessibilityLabel(tab.rawValue)
+        }
+    }
+
+    /// Lieflat Mono 底栏项：自绘图标 + 反色墨胶囊选中态（无阴影/无渐变）
+    @ViewBuilder
+    private func lieflatTabItem(_ tab: AppTab, selected: Bool) -> some View {
+        let palette = LieflatPalette.current
+        let compact = visibleTabs.count > 5
+        if selected {
+            HStack(spacing: 6) {
+                LieflatIcon(name: .tab(tab),
+                            size: 17,
+                            color: palette.onInverse,
+                            hairColor: palette.onInverse.opacity(0.72),
+                            slotColor: palette.inverseFill)
+                Text(tab.rawValue)
+                    .font(LieflatFont.small(13))
+                    .fontWeight(.semibold)
+                    .foregroundStyle(palette.onInverse)
+            }
+            .padding(.horizontal, compact ? 14 : 18)
+            .padding(.vertical, 10)
+            .background(
+                Capsule(style: .continuous).fill(palette.inverseFill)
+            )
+            .contentShape(Rectangle())
+            .accessibilityLabel("\(tab.rawValue)（当前选中）")
+        } else {
+            LieflatIcon(name: .tab(tab),
+                        size: 20,
+                        color: palette.inkSecondary,
+                hairColor: palette.inkTertiary,
+                slotColor: palette.bg)
+                .padding(.horizontal, compact ? 11 : NotionTheme.space6)
                 .padding(.vertical, 10)
                 .contentShape(Rectangle())
                 .accessibilityLabel(tab.rawValue)

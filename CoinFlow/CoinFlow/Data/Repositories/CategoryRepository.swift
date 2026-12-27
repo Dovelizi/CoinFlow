@@ -138,3 +138,49 @@ final class SQLiteCategoryRepository: CategoryRepository {
         )
     }
 }
+
+
+// MARK: - 自动分类（LLM 识别出的新分类）
+
+extension SQLiteCategoryRepository {
+
+    /// 按「方向 + 名称」查找已有分类（大小写不敏感）；不存在时自动创建一条用户分类。
+    /// 新分类的图标 / 颜色按名称和方向启发式挑选，sortOrder 排在「其他」之前。
+    @discardableResult
+    func ensureCategory(name rawName: String, kind: CategoryKind) -> Category? {
+        let trimmed = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let name = String(trimmed.prefix(12))
+        if let existing = (try? list(kind: kind, includeDeleted: false))?
+            .first(where: { $0.name.compare(name, options: .caseInsensitive) == .orderedSame }) {
+            return existing
+        }
+        let icon = CategoryIconLibrary.search(name)?.first?.systemName
+            ?? (kind == .income ? "dollarsign.circle.fill" : CategoryIconLibrary.defaultIconName)
+        let palette = ["#9B9A97", "#A98A6A", "#D9730D", "#CA9849",
+                       "#448361", "#6B95D0", "#7C5BC2", "#C14C8A", "#D44C47"]
+        let hash = name.unicodeScalars.reduce(0) { ($0 &* 31) &+ Int($1.value) }
+        let colorHex = palette[abs(hash) % palette.count]
+        let existingSorts = ((try? list(kind: kind, includeDeleted: false)) ?? [])
+            .map(\.sortOrder)
+            .filter { $0 < 99 }
+        let sortOrder = min((existingSorts.max() ?? 0) + 1, 98)
+        let category = Category(
+            id: "cat-\(UUID().uuidString)",
+            name: name,
+            kind: kind,
+            icon: icon,
+            colorHex: colorHex,
+            parentId: nil,
+            sortOrder: sortOrder,
+            isPreset: false,
+            deletedAt: nil
+        )
+        do {
+            try insert(category)
+            return category
+        } catch {
+            return nil
+        }
+    }
+}

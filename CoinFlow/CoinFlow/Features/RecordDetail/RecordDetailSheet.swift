@@ -31,10 +31,23 @@ struct RecordDetailSheet: View {
     /// 备注输入框底色：liquidGlass 主题下避免黑色实色（v6 修正）
     /// - notion / darkLiquid：维持原 `Color.canvasBG`（白/纯黑）
     /// - liquidGlass：用半透 hoverBg，保留输入框轮廓但不挡玻璃折射
+    private var isLieflat: Bool {
+        LGAThemeStore.shared.kind == .lieflat
+    }
+
     private var noteFieldFill: Color {
-        LGAThemeStore.shared.kind == .liquidGlass
+        if isLieflat { return LieflatPalette.current.chipFill }
+        return LGAThemeStore.shared.kind == .liquidGlass
             ? Color.hoverBg
             : Color.canvasBG
+    }
+
+    /// 卡片表面：Lieflat 用发丝线描边贴纸面，其余主题沿用原 hoverBg。
+    private func cardSurface(_ radius: CGFloat = NotionTheme.radiusLG, fill: Color? = nil) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        return shape
+            .fill(isLieflat ? LieflatPalette.current.bg : (fill ?? Color.hoverBg))
+            .overlay(shape.stroke(isLieflat ? LieflatPalette.current.hairline : Color.clear, lineWidth: 1))
     }
 
     init(record: Record) {
@@ -78,6 +91,13 @@ struct RecordDetailSheet: View {
             }
             .overlay(clampedToastView)
             .scrollContentBackground(.hidden)
+            .background {
+                if isLieflat { LieflatPalette.current.bg.ignoresSafeArea() }
+            }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if isLieflat { lieflatTopBar }
+            }
+            .toolbar(isLieflat ? .hidden : .visible, for: .navigationBar)
             .navigationTitle("流水详情")
             .navigationBarTitleDisplayMode(.inline)
             // 金额拦截 → 弹彩蛋 toast（仅 overLimit 触发，与 NewRecordModal 一致）
@@ -165,6 +185,51 @@ struct RecordDetailSheet: View {
         .themedSheetSurface()
     }
 
+    private var lieflatTopBar: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Button { attemptDismiss() } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(LieflatPalette.current.ink)
+                        .frame(width: 36, height: 36, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("关闭")
+                Spacer()
+                Text("流水详情")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(LieflatPalette.current.ink)
+                Spacer()
+                if !isReadOnly {
+                    Button("保存") {
+                        focusedField = nil
+                        if vm.commit() {
+                            Haptics.success()
+                            dismiss()
+                        } else {
+                            Haptics.error()
+                        }
+                    }
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle((vm.isDirty && vm.canSave) ? LieflatPalette.current.ink : LieflatPalette.current.inkFaint)
+                    .disabled(!vm.isDirty || !vm.canSave)
+                    .buttonStyle(.plain)
+                } else {
+                    Text("只读")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(LieflatPalette.current.inkTertiary)
+                        .frame(width: 36, alignment: .trailing)
+                }
+            }
+            .padding(.horizontal, 18)
+            .frame(height: 52)
+            Rectangle().fill(LieflatPalette.current.hairline).frame(height: 1)
+        }
+        .background(LieflatPalette.current.bg)
+    }
+
     /// 关闭请求统一入口：有脏改 → 弹二次确认；否则直接关闭。
     /// 只读模式下不会产生脏改，直接关闭。
     private func attemptDismiss() {
@@ -190,10 +255,7 @@ struct RecordDetailSheet: View {
             Spacer(minLength: 0)
         }
         .padding(NotionTheme.space4)
-        .background(
-            RoundedRectangle(cornerRadius: NotionTheme.radiusMD, style: .continuous)
-                .fill(Color.hoverBg)
-        )
+        .background(cardSurface(NotionTheme.radiusMD))
     }
 
     // MARK: - Amount
@@ -409,10 +471,7 @@ struct RecordDetailSheet: View {
                 )
         }
         .padding(NotionTheme.space5)
-        .background(
-            RoundedRectangle(cornerRadius: NotionTheme.radiusLG, style: .continuous)
-                .fill(Color.hoverBg)
-        )
+        .background(cardSurface())
     }
 
     private var editableNoteField: some View {
@@ -446,10 +505,7 @@ struct RecordDetailSheet: View {
             )
         }
         .padding(NotionTheme.space5)
-        .background(
-            RoundedRectangle(cornerRadius: NotionTheme.radiusLG, style: .continuous)
-                .fill(Color.hoverBg)
-        )
+        .background(cardSurface())
     }
 
     // MARK: - Meta info（只读）
@@ -457,15 +513,12 @@ struct RecordDetailSheet: View {
     private var metaInfo: some View {
         VStack(spacing: 0) {
             metaRow(label: "发生时间", value: vm.occurredAtDisplay)
-            Divider().background(Color.divider).padding(.leading, NotionTheme.space5)
+            Rectangle().fill(isLieflat ? LieflatPalette.current.hairline : Color.divider).frame(height: 1).padding(.leading, NotionTheme.space5)
             metaRow(label: "来源",     value: vm.sourceDisplay)
-            Divider().background(Color.divider).padding(.leading, NotionTheme.space5)
+            Rectangle().fill(isLieflat ? LieflatPalette.current.hairline : Color.divider).frame(height: 1).padding(.leading, NotionTheme.space5)
             metaRow(label: "同步状态", value: vm.syncDisplay)
         }
-        .background(
-            RoundedRectangle(cornerRadius: NotionTheme.radiusLG, style: .continuous)
-                .fill(Color.hoverBg)
-        )
+        .background(cardSurface())
     }
 
     private func metaRow(label: String, value: String) -> some View {
@@ -500,7 +553,11 @@ struct RecordDetailSheet: View {
             .padding(NotionTheme.space5)
             .background(
                 RoundedRectangle(cornerRadius: NotionTheme.radiusLG, style: .continuous)
-                    .fill(Color(hex: "#DF5452").opacity(0.12))
+                    .fill(isLieflat ? Color.clear : Color(hex: "#DF5452").opacity(0.12))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: NotionTheme.radiusLG, style: .continuous)
+                            .stroke(isLieflat ? Color(hex: "#DF5452").opacity(0.35) : Color.clear, lineWidth: 1)
+                    )
             )
         }
         .buttonStyle(.pressable(haptic: false))
@@ -510,10 +567,16 @@ struct RecordDetailSheet: View {
 
     private func fieldRow(icon: String, label: String, value: String, showChevron: Bool) -> some View {
         HStack(spacing: NotionTheme.space5) {
-            Image(systemName: icon)
-                .font(.system(size: 16, weight: .regular))
-                .foregroundStyle(Color.inkSecondary)
-                .frame(width: 24)
+            if isLieflat {
+                let name: LieflatIconName = icon == "folder" ? .folder : (icon == "text.alignleft" || icon == "paperclip" ? .doc : LieflatIconName.category(systemName: icon))
+                LieflatIcon(name: name, size: 18, color: LieflatPalette.current.inkSecondary)
+                    .frame(width: 24)
+            } else {
+                Image(systemName: icon)
+                    .font(.system(size: 16, weight: .regular))
+                    .foregroundStyle(Color.inkSecondary)
+                    .frame(width: 24)
+            }
             Text(label)
                 .font(NotionFont.body())
                 .foregroundStyle(Color.inkPrimary)
@@ -529,10 +592,7 @@ struct RecordDetailSheet: View {
             }
         }
         .padding(NotionTheme.space5)
-        .background(
-            RoundedRectangle(cornerRadius: NotionTheme.radiusLG, style: .continuous)
-                .fill(Color.hoverBg)
-        )
+        .background(cardSurface())
     }
 }
 
@@ -554,6 +614,8 @@ private struct AttachmentPreviewSection: View {
     @State private var loadFailed: Bool = false
     @State private var showFullScreen: Bool = false
 
+    private var isLieflat: Bool { LGAThemeStore.shared.kind == .lieflat }
+
     private var hasAttachment: Bool {
         let hasLocal = (record.attachmentLocalPath?.isEmpty == false)
             && ScreenshotStore.exists(path: record.attachmentLocalPath ?? "")
@@ -566,10 +628,15 @@ private struct AttachmentPreviewSection: View {
         if hasAttachment {
             VStack(alignment: .leading, spacing: NotionTheme.space3) {
                 HStack(spacing: NotionTheme.space5) {
-                    Image(systemName: "paperclip")
-                        .font(.system(size: 16, weight: .regular))
-                        .foregroundStyle(Color.inkSecondary)
-                        .frame(width: 24)
+                    if isLieflat {
+                        LieflatIcon(name: .doc, size: 18, color: LieflatPalette.current.inkSecondary)
+                            .frame(width: 24)
+                    } else {
+                        Image(systemName: "paperclip")
+                            .font(.system(size: 16, weight: .regular))
+                            .foregroundStyle(Color.inkSecondary)
+                            .frame(width: 24)
+                    }
                     Text("OCR 截图")
                         .font(NotionFont.body())
                         .foregroundStyle(Color.inkPrimary)
@@ -580,7 +647,11 @@ private struct AttachmentPreviewSection: View {
             .padding(NotionTheme.space5)
             .background(
                 RoundedRectangle(cornerRadius: NotionTheme.radiusLG, style: .continuous)
-                    .fill(Color.hoverBg)
+                    .fill(isLieflat ? LieflatPalette.current.bg : Color.hoverBg)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: NotionTheme.radiusLG, style: .continuous)
+                            .stroke(isLieflat ? LieflatPalette.current.hairline : Color.clear, lineWidth: 1)
+                    )
             )
             .task(id: taskKey) {
                 await loadImage()
@@ -620,7 +691,7 @@ private struct AttachmentPreviewSection: View {
                             )
                     } else {
                         RoundedRectangle(cornerRadius: NotionTheme.radiusMD, style: .continuous)
-                            .fill(Color.canvasBG)
+                            .fill(isLieflat ? LieflatPalette.current.chipFill : Color.canvasBG)
                     }
                 }
                 .frame(height: 160)
@@ -781,7 +852,11 @@ private struct AASettlementLinkSection: View {
             }
             .background(
                 RoundedRectangle(cornerRadius: NotionTheme.radiusLG, style: .continuous)
-                    .fill(Color.hoverBg)
+                    .fill(LGAThemeStore.shared.kind == .lieflat ? LieflatPalette.current.bg : Color.hoverBg)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: NotionTheme.radiusLG, style: .continuous)
+                            .stroke(LGAThemeStore.shared.kind == .lieflat ? LieflatPalette.current.hairline : Color.clear, lineWidth: 1)
+                    )
             )
             .task(id: aaId) { await load(aaId: aaId) }
         }
