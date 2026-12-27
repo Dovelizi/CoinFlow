@@ -114,7 +114,7 @@ struct RecordsListView: View {
                 )
             }
             .onChange(of: captureCoord.pickerItem) { item in
-                Task { await captureCoord.handle(item: item) }
+                Task<Void, Never> { await captureCoord.handle(item: item) }
             }
             .photosPicker(isPresented: $showCapturePicker,
                           selection: $captureCoord.pickerItem,
