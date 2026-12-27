@@ -27,7 +27,7 @@ DEPLOYMENT_TARGET = "16.0"
 # 因为 free 个人账号的 Team ID 每个 Apple ID 不同，且不在 keychain 里可读。
 # 注：DEVELOPMENT_TEAM 已固化到下方 build settings，如需更换团队请在 Xcode 中修改。
 SWIFT_VERSION = "5.9"
-DEVELOPMENT_TEAM = "LGH25UAN4G"
+DEVELOPMENT_TEAM = "2HYS3K22DG"
 
 # --------------------------------------------------------------------------
 # Source files (compiled into the app target)
