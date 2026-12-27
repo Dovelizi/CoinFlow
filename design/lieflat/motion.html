@@ -1,0 +1,626 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<title>CoinFlow 动效与图标交互</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#F0EFEB; --ink:#1C1C1A; --muted:#8F8E88; --faint:#C6C5BF; --grid:#DEDDD6;
+  --L1:#1C1C1A; --L2:#4A4944; --L3:#6A6963; --L4:#8F8E88; --L5:#B0AFA9; --L6:#C6C5BF; --L7:#D8D7D1;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+body{background:var(--bg);color:var(--ink);font-family:'Inter','PingFang SC','Hiragino Sans GB',sans-serif;padding:40px 48px 46px}
+.page{max-width:1340px;margin:0 auto}
+.top{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:22px}
+h1{font-size:27px;font-weight:800;letter-spacing:-.02em;line-height:1.15}
+.lede{font-size:12px;color:var(--muted);line-height:1.65;margin-top:8px;max-width:840px}
+.meta{font-size:8.5px;color:var(--muted);letter-spacing:.12em;text-align:right;line-height:1.8;text-transform:uppercase;white-space:nowrap}
+h2{font-size:15px;font-weight:700;letter-spacing:-.01em;margin:26px 0 3px}
+.sub{font-size:10.5px;color:var(--muted);line-height:1.5;margin-bottom:14px}
+.icongrid{display:grid;grid-template-columns:repeat(6,1fr);gap:0}
+.ic{display:flex;flex-direction:column;align-items:center;padding:18px 6px 16px;border-top:1px solid var(--grid)}
+.ic .glyph{width:34px;height:34px;color:var(--ink)}
+.ic .nm{font-size:11px;font-weight:700;margin-top:10px}
+.ic .en{font-size:7.5px;color:var(--muted);letter-spacing:.12em;margin-top:3px}
+.ic .use{font-size:8.5px;color:var(--muted);margin-top:4px}
+.sizerow{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:14px}
+.sizebox{border:1px solid var(--grid);border-radius:16px;padding:14px 18px;display:flex;align-items:center;gap:22px}
+.sizebox .lbl{font-size:9px;color:var(--muted);letter-spacing:.08em;text-transform:uppercase;min-width:74px}
+.sizebox .sz{display:flex;align-items:flex-end;gap:18px}
+.sizebox .s{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:7.5px;color:var(--muted)}
+.chartgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.card{border:1px solid var(--grid);border-radius:22px;padding:20px 22px 14px;display:flex;flex-direction:column}
+.chead{display:flex;justify-content:space-between;font-size:7.5px;color:var(--muted);letter-spacing:.12em;text-transform:uppercase;margin-bottom:8px}
+.card h3{font-size:15px;font-weight:700;letter-spacing:-.01em}
+.card .csub{font-size:9.5px;color:var(--muted);line-height:1.5;margin-top:4px;min-height:28px}
+.card .chart{flex:1;display:flex;align-items:center;justify-content:center;padding:4px 0 2px}
+.card .chart svg{width:100%;height:auto;max-height:230px}
+.source{font-size:7.5px;color:var(--muted);letter-spacing:.1em;text-transform:uppercase;border-top:1px solid var(--grid);padding-top:9px;margin-top:6px;display:flex;justify-content:space-between}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.tile{border:1px solid var(--grid);border-radius:20px;padding:16px 18px 14px;position:relative;overflow:hidden}
+.tile-h{display:flex;align-items:center;gap:7px;font-size:9px;color:var(--muted);letter-spacing:.06em}
+.tile-h .ti{width:16px;height:16px;color:var(--ink);flex:none}
+.tile-v{font-size:24px;font-weight:800;letter-spacing:-.02em;margin-top:9px;font-variant-numeric:tabular-nums}
+.tile-d{font-size:9px;color:var(--muted);margin-top:6px;display:flex;align-items:center;gap:4px}
+.tile-d .arr{color:var(--ink);display:inline-flex}
+.spark{color:var(--ink);margin-top:6px;opacity:.9}
+.darkcard{--ink:#F0EFEB;--muted:#8F8E88;--faint:#55554F;--grid:#2E2D29;
+  --L1:#F0EFEB;--L2:#C6C5BF;--L3:#8F8E88;--L4:#6A6963;--L5:#55554F;--L6:#3A3936;--L7:#2E2D29;
+  background:#1C1C1A;color:#F0EFEB;border-radius:24px;padding:26px 28px 18px;margin-top:26px}
+.darkcard .dh{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px}
+.darkcard h3{font-size:15px;font-weight:700}
+.darkcard .dsub{font-size:10px;color:var(--muted);margin-bottom:12px}
+.darkgrid{display:grid;grid-template-columns:1fr 1fr;gap:22px}
+.darkgrid .card{border-color:var(--grid)}
+.foot{display:flex;justify-content:space-between;font-size:7.5px;color:var(--muted);letter-spacing:.12em;text-transform:uppercase;margin-top:22px}
+.tabbar{position:relative;display:flex;padding:6px;border:1px solid var(--grid);border-radius:24px;margin-top:4px}
+.tabitem{flex:1;height:54px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--ink);position:relative;z-index:1;font-size:8px}
+.tabitem svg{width:22px;height:22px}
+.tabpill{position:absolute;left:0;top:0;border-radius:18px;background:#1C1C1A;z-index:0;will-change:transform}
+.actionrow{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-top:16px}
+.press-item{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:8px;color:var(--muted);padding:8px 0}
+.press-item svg{width:26px;height:26px;color:var(--ink)}
+.popgrid .ic{border-top:none;padding:10px 4px}
+.pop-item{opacity:0;transform-origin:center}
+.motiongrid{grid-template-columns:repeat(2,1fr)}
+.motiongrid .card .chart svg{max-height:250px}
+.specstrip{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px}
+.chip{font-size:8.5px;letter-spacing:.04em;color:var(--muted);border:1px solid var(--grid);border-radius:99px;padding:6px 11px}
+.chip b{color:var(--ink);font-weight:700}
+.mtiles .tile-v{font-size:26px}
+.mrow{display:flex;align-items:baseline;gap:6px}
+</style>
+</head><body data-mode="motion">
+
+<div class="page">
+  <div class="top">
+    <div>
+      <h1>CoinFlow 动效与图标交互 · Lieflat Mono</h1>
+      <div class="lede">主题性格：<b>快进快停、不弹跳</b>。全部缓动 quarticOut；点阵逐个延迟 12–15ms，条形逐根 100ms；图标按下缩到 0.89 再回弹；选中态用墨色胶囊滑动，图标随覆盖由墨翻纸。静态图看不清请打开 motion.html 实时预览。</div>
+    </div>
+    <div class="meta">MOTION · MOTION STUDY<br>LIEFLAT MONO<br>2026.05</div>
+  </div>
+
+  <div class="chartgrid motiongrid" style="grid-template-columns:1.15fr 1fr;gap:16px;align-items:stretch">
+    <div class="card">
+      <div class="chead"><span>01</span><span>ICON ENTER · STAGGER</span></div>
+      <h3>统计图标 · 依次 pop</h3>
+      <div class="csub">每枚延迟 45ms · 500ms 缩放入场 · 曲线上微过冲后收住</div>
+      <div class="icongrid popgrid" style="grid-template-columns:repeat(6,1fr)">
+  <div class="ic pop-item" data-start="80">
+    <div class="glyph"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" width="100%" height="100%"><path d="M3 17.5 8.5 11l4 3L19 6.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="19" cy="6.5" r="2.1" fill="currentColor"/><path d="M3 20.5h18" stroke="var(--faint)" stroke-width="0.9" stroke-linecap="round"/></svg></div>
+    <div class="nm">趋势</div>
+  </div>
+  <div class="ic pop-item" data-start="125">
+    <div class="glyph"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" width="100%" height="100%"><path d="M12.00 5.00 A7 7 0 0 1 18.58 14.39" stroke="currentColor" stroke-width="3"/><path d="M18.29 15.07 A7 7 0 0 1 11.27 18.96" stroke="var(--muted)" stroke-width="3"/><path d="M10.54 18.85 A7 7 0 0 1 6.06 15.71" stroke="var(--faint)" stroke-width="3"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/></svg></div>
+    <div class="nm">分类占比</div>
+  </div>
+  <div class="ic pop-item" data-start="170">
+    <div class="glyph"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" width="100%" height="100%"><rect x="3.4" y="3.4" width="4.4" height="4.4" rx="1.3" fill="currentColor"/><rect x="9.8" y="3.4" width="4.4" height="4.4" rx="1.3" fill="var(--faint)"/><rect x="16.2" y="3.4" width="4.4" height="4.4" rx="1.3" fill="var(--muted)"/><rect x="3.4" y="9.8" width="4.4" height="4.4" rx="1.3" fill="var(--muted)"/><rect x="9.8" y="9.8" width="4.4" height="4.4" rx="1.3" fill="currentColor"/><rect x="16.2" y="9.8" width="4.4" height="4.4" rx="1.3" fill="var(--faint)"/><rect x="3.4" y="16.2" width="4.4" height="4.4" rx="1.3" fill="var(--faint)"/><rect x="9.8" y="16.2" width="4.4" height="4.4" rx="1.3" fill="var(--faint)"/><rect x="16.2" y="16.2" width="4.4" height="4.4" rx="1.3" fill="currentColor"/></svg></div>
+    <div class="nm">日历热力</div>
+  </div>
+  <div class="ic pop-item" data-start="215">
+    <div class="glyph"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" width="100%" height="100%"><path d="M4 6h16" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M4 12h11" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M4 18h7" stroke="var(--muted)" stroke-width="2.4" stroke-linecap="round"/><circle cx="20" cy="12" r="1.9" fill="currentColor"/><circle cx="20" cy="18" r="1.9" fill="var(--muted)"/></svg></div>
+    <div class="nm">支出排行</div>
+  </div>
+  <div class="ic pop-item" data-start="260">
+    <div class="glyph"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" width="100%" height="100%"><circle cx="5.2" cy="6" r="1.5" fill="currentColor"/><circle cx="9.8" cy="6" r="2.4" fill="currentColor"/><circle cx="14.4" cy="6" r="1.9" fill="currentColor"/><circle cx="19" cy="6" r="1.1" fill="currentColor"/><circle cx="5.2" cy="12" r="1.2" fill="currentColor"/><circle cx="9.8" cy="12" r="3" fill="currentColor"/><circle cx="14.4" cy="12" r="2.5" fill="currentColor"/><circle cx="19" cy="12" r="1.4" fill="currentColor"/><circle cx="5.2" cy="18" r="1" fill="currentColor"/><circle cx="9.8" cy="18" r="1.8" fill="currentColor"/><circle cx="14.4" cy="18" r="1.5" fill="currentColor"/><circle cx="19" cy="18" r="1.1" fill="currentColor"/></svg></div>
+    <div class="nm">时段分布</div>
+  </div>
+  <div class="ic pop-item" data-start="305">
+    <div class="glyph"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" width="100%" height="100%"><path d="M4.00 14.00 A8 8 0 0 1 20.00 14.00" stroke="var(--faint)" stroke-width="2.2" stroke-linecap="round"/><path d="M4.00 14.00 A8 8 0 0 1 17.14 7.87" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M12 14 15.6 9.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="12" cy="14" r="2" fill="currentColor"/></svg></div>
+    <div class="nm">预算进度</div>
+  </div>
+  <div class="ic pop-item" data-start="350">
+    <div class="glyph"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" width="100%" height="100%"><path d="M4 6.5C10 6.5 12.5 10.5 20 10.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M4 12h16" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M4 17.5C10 17.5 12.5 17.5 20 17.5" stroke="var(--muted)" stroke-width="1.7" stroke-linecap="round"/><circle cx="4" cy="6.5" r="1.5" fill="currentColor"/><circle cx="4" cy="12" r="1.5" fill="currentColor"/><circle cx="4" cy="17.5" r="1.5" fill="var(--muted)"/><path d="M20 9.5v9" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></div>
+    <div class="nm">资金流向</div>
+  </div>
+  <div class="ic pop-item" data-start="395">
+    <div class="glyph"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" width="100%" height="100%"><text x="1.5" y="17" font-family="Inter, 'PingFang SC', sans-serif" font-size="13" font-weight="800" fill="currentColor">Aa</text><circle cx="20" cy="16.5" r="2" fill="currentColor"/><circle cx="18.5" cy="6" r="1.4" fill="var(--muted)"/><path d="M4 20.5h10" stroke="var(--faint)" stroke-width="1.5" stroke-linecap="round"/></svg></div>
+    <div class="nm">词云分析</div>
+  </div>
+  <div class="ic pop-item" data-start="440">
+    <div class="glyph"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" width="100%" height="100%"><path d="M3 12h18" stroke="var(--muted)" stroke-width="1.2" stroke-linecap="round"/><circle cx="12" cy="12" r="2.4" fill="currentColor"/><path d="M6.5 8.5v7M17.5 8.5v7" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg></div>
+    <div class="nm">均值线</div>
+  </div>
+  <div class="ic pop-item" data-start="485">
+    <div class="glyph"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" width="100%" height="100%"><rect x="3.6" y="14" width="3.4" height="6" rx="1" fill="var(--muted)"/><rect x="9" y="9" width="3.4" height="11" rx="1" fill="currentColor"/><rect x="14.4" y="5.8" width="3.4" height="14.2" rx="1" fill="currentColor"/><circle cx="16.1" cy="3" r="1.4" fill="currentColor"/></svg></div>
+    <div class="nm">峰值</div>
+  </div>
+  <div class="ic pop-item" data-start="530">
+    <div class="glyph"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" width="100%" height="100%"><path d="M4 20.5h16" stroke="var(--faint)" stroke-width="1" stroke-linecap="round"/><rect x="6" y="8" width="5" height="12.5" rx="1.5" fill="currentColor"/><rect x="13" y="13" width="5" height="7.5" rx="1.5" fill="var(--muted)"/></svg></div>
+    <div class="nm">对比</div>
+  </div>
+  <div class="ic pop-item" data-start="575">
+    <div class="glyph"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" width="100%" height="100%"><circle cx="7.5" cy="7.5" r="2.1" fill="currentColor"/><circle cx="16.5" cy="16.5" r="2.1" fill="currentColor"/><path d="M18.5 5 5.5 19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></div>
+    <div class="nm">占比</div>
+  </div></div>
+      <div class="source"><span>POP · 500ms</span><span>12 ICONS</span></div>
+    </div>
+    <div class="card">
+      <div class="chead"><span>02</span><span>SELECT &amp; PRESS</span></div>
+      <h3>选中态胶囊滑动 · 按压缩放</h3>
+      <div class="csub">胶囊从 首页 滑到 统计 · 560ms quarticOut；动作图标按下 scale 0.89</div>
+      <div class="tabbar"><div class="tabpill" data-target="3"></div>
+  <div class="tabitem" data-i="0"><span style="width:22px;height:22px"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" width="100%" height="100%"><path d="M3.9 10.7 12 3.7l8.1 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><rect x="5.9" y="15.2" width="2.8" height="5" rx="1.4" fill="currentColor"/><rect x="10.6" y="12.2" width="2.8" height="8" rx="1.4" fill="currentColor"/><rect x="15.3" y="16.6" width="2.8" height="3.6" rx="1.4" fill="currentColor"/></svg></span><span>首页</span></div>
+  <div class="tabitem" data-i="1"><span style="width:22px;height:22px"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" width="100%" height="100%"><rect x="4" y="3.4" width="16" height="17.2" rx="2.6" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M7.3 8.2h4.2M7.3 12h3.4M7.3 15.8h4.8" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><circle cx="16.3" cy="8.2" r="1.15" fill="currentColor"/></svg></span><span>账单</span></div>
+  <div class="tabitem" data-i="2"><span style="width:22px;height:22px"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" width="100%" height="100%"><circle cx="8.3" cy="7.6" r="2.6" fill="currentColor"/><circle cx="16.4" cy="7.6" r="2.6" fill="currentColor"/><path d="M3.6 19.5c0-2.9 2.1-4.9 4.7-4.9s4.7 2 4.7 4.9M11.6 19.5c0-2.9 2.1-4.9 4.7-4.9 1.8 0 3.2.8 3.9 2.2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span>AA</span></div>
+  <div class="tabitem" data-i="3"><span style="width:22px;height:22px"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" width="100%" height="100%"><rect x="4" y="12.6" width="3.2" height="7.4" rx="1.4" fill="currentColor"/><rect x="10.4" y="8.4" width="3.2" height="11.6" rx="1.4" fill="currentColor"/><rect x="16.8" y="4" width="3.2" height="16" rx="1.4" fill="currentColor"/></svg></span><span>统计</span></div>
+  <div class="tabitem" data-i="4"><span style="width:22px;height:22px"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" width="100%" height="100%"><circle cx="12" cy="7.6" r="3.8" fill="currentColor"/><path d="M4.6 20c.7-4.4 3.6-6.6 7.4-6.6s6.7 2.2 7.4 6.6" fill="currentColor"/></svg></span><span>我的</span></div></div>
+      <div class="actionrow">
+  <div class="press-item" data-start="1300">
+    <span style="width:26px;height:26px;display:inline-flex"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" width="100%" height="100%"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></span>
+    <span>记一笔</span>
+  </div>
+  <div class="press-item" data-start="1410">
+    <span style="width:26px;height:26px;display:inline-flex"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" width="100%" height="100%"><circle cx="10.5" cy="10.5" r="5.7" stroke="currentColor" stroke-width="2"/><path d="m15 15 4.6 4.6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></span>
+    <span>搜索</span>
+  </div>
+  <div class="press-item" data-start="1520">
+    <span style="width:26px;height:26px;display:inline-flex"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" width="100%" height="100%"><path d="M4 8.6c0-1.2 1-2.2 2.2-2.2h1.5l1.1-1.7h6.4l1.1 1.7h1.5c1.2 0 2.2 1 2.2 2.2v9c0 1.2-1 2.2-2.2 2.2H6.2C5 19.8 4 18.8 4 17.6v-9Z" stroke="currentColor" stroke-width="1.7"/><circle cx="12" cy="13" r="3.4" stroke="currentColor" stroke-width="1.8"/></svg></span>
+    <span>截图记账</span>
+  </div>
+  <div class="press-item" data-start="1630">
+    <span style="width:26px;height:26px;display:inline-flex"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" width="100%" height="100%"><rect x="9.4" y="3.4" width="5.2" height="10.2" rx="2.6" fill="currentColor"/><path d="M6 11.6a6 6 0 0 0 12 0M12 17.6v3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+    <span>语音记账</span>
+  </div>
+  <div class="press-item" data-start="1740">
+    <span style="width:26px;height:26px;display:inline-flex"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" width="100%" height="100%"><path d="M4 7h16M7 12h10M10 17h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="8" cy="7" r="2" fill="currentColor"/><circle cx="14.5" cy="12" r="2" fill="currentColor"/></svg></span>
+    <span>筛选</span>
+  </div>
+  <div class="press-item" data-start="1850">
+    <span style="width:26px;height:26px;display:inline-flex"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" width="100%" height="100%"><path d="M12 15V3.6M8.2 7.4 12 3.6l3.8 3.8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4.5 13.5v4.2c0 1.3 1 2.3 2.3 2.3h10.4c1.3 0 2.3-1 2.3-2.3v-4.2" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg></span>
+    <span>导出</span>
+  </div></div>
+      <div class="source"><span>PILL 560ms · PRESS 260ms</span><span>TAB + ACTIONS</span></div>
+    </div>
+  </div>
+
+  <h2>03 / 图表入场 · CHART ENTER</h2>
+  <div class="sub">刻度环逐格点亮、折线描画、刻度柱逐根升起、仪表弧跟随游标</div>
+  <div class="chartgrid motiongrid">
+    
+  <div class="card">
+    <div class="chead"><span>A</span><span>TICK DONUT · 64 TICKS</span></div>
+    <h3>分类占比</h3>
+    <div class="csub">刻度逐个延迟 9ms 点亮</div>
+    <div class="chart" data-chart="donut"></div>
+    <div class="source"><span>MONO · DONUT</span><span>COINFLOW</span></div>
+  </div>
+    
+  <div class="card">
+    <div class="chead"><span>B</span><span>HAIRLINE TREND · 31 DAYS</span></div>
+    <h3>日支出趋势</h3>
+    <div class="csub">0.7px 发丝线 900ms 描画，圆点随后弹出</div>
+    <div class="chart" data-chart="trend"></div>
+    <div class="source"><span>MONO · TREND</span><span>COINFLOW</span></div>
+  </div>
+    
+  <div class="card">
+    <div class="chead"><span>C</span><span>RUNG BARS · 4 CATEGORIES</span></div>
+    <h3>分类支出</h3>
+    <div class="csub">柱体逐根延迟 100ms，每根刻度自下而上</div>
+    <div class="chart" data-chart="bars"></div>
+    <div class="source"><span>MONO · BARS</span><span>COINFLOW</span></div>
+  </div>
+    
+  <div class="card">
+    <div class="chead"><span>D</span><span>GAUGE ARC · 48 TICKS</span></div>
+    <h3>预算进度</h3>
+    <div class="csub">刻度与游标点同步扫过 240°，数字同步滚动</div>
+    <div class="chart" data-chart="gauge"></div>
+    <div class="source"><span>MONO · GAUGE</span><span>COINFLOW</span></div>
+  </div>
+  </div>
+
+  <h2>04 / 数字滚动 · COUNT UP</h2>
+  <div class="sub">900ms quarticOut · 等宽数字不抖动 · 与图标入场同步</div>
+  <div class="tiles mtiles">
+  <div class="tile">
+    <div class="tile-h"><span class="ti"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" width="100%" height="100%"><path d="M3 17.5 8.5 11l4 3L19 6.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="19" cy="6.5" r="2.1" fill="currentColor"/><path d="M3 20.5h18" stroke="var(--faint)" stroke-width="0.9" stroke-linecap="round"/></svg></span><span>本月净增</span></div>
+    <div class="tile-v" data-count data-target="3476" data-prefix="+¥" data-start="200" data-dur="900">+¥3,476</div>
+    <div class="tile-d"><span class="arr"><svg viewBox="0 0 10 10" width="9" height="9" fill="none"><path d="M5 8.2V2M2.2 4.6 5 1.8l2.8 2.8" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>12.4%</div>
+  </div>
+  <div class="tile">
+    <div class="tile-h"><span class="ti"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" width="100%" height="100%"><path d="M3 12h18" stroke="var(--muted)" stroke-width="1.2" stroke-linecap="round"/><circle cx="12" cy="12" r="2.4" fill="currentColor"/><path d="M6.5 8.5v7M17.5 8.5v7" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg></span><span>收入</span></div>
+    <div class="tile-v" data-count data-target="8100" data-prefix="¥" data-start="320" data-dur="900">¥8,100</div>
+    <div class="tile-d"><span class="arr"><svg viewBox="0 0 10 10" width="9" height="9" fill="none"><path d="M5 8.2V2M2.2 4.6 5 1.8l2.8 2.8" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>8.1%</div>
+  </div>
+  <div class="tile">
+    <div class="tile-h"><span class="ti"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" width="100%" height="100%"><path d="M4 20.5h16" stroke="var(--faint)" stroke-width="1" stroke-linecap="round"/><rect x="6" y="8" width="5" height="12.5" rx="1.5" fill="currentColor"/><rect x="13" y="13" width="5" height="7.5" rx="1.5" fill="var(--muted)"/></svg></span><span>支出</span></div>
+    <div class="tile-v" data-count data-target="4624" data-prefix="¥" data-start="440" data-dur="900">¥4,624</div>
+    <div class="tile-d"><span class="arr"><svg viewBox="0 0 10 10" width="9" height="9" fill="none"><path d="M5 1.8V8M2.2 5.4 5 8.2l2.8-2.8" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>3.2%</div>
+  </div>
+  <div class="tile">
+    <div class="tile-h"><span class="ti"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" width="100%" height="100%"><path d="M5 5v14M9.2 5v14M13.4 5v14M17.6 5v14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M3.5 16.5 19 7.5" stroke="var(--muted)" stroke-width="1.8" stroke-linecap="round"/></svg></span><span>笔数</span></div>
+    <div class="tile-v" data-count data-target="86" data-prefix="" data-start="560" data-dur="900">86</div>
+    <div class="tile-d">日均 2.8 笔</div>
+  </div></div>
+
+  <div class="specstrip">
+    <span class="chip"><b>入场</b> 900ms</span>
+    <span class="chip"><b>大元素</b> 1200ms</span>
+    <span class="chip"><b>缓动</b> quarticOut</span>
+    <span class="chip"><b>点阵 stagger</b> 12–15ms</span>
+    <span class="chip"><b>条形 stagger</b> 100ms</span>
+    <span class="chip"><b>图标 pop</b> 500ms</span>
+    <span class="chip"><b>按压</b> scale 0.89</span>
+    <span class="chip"><b>reduced-motion</b> 全部降级为静态</span>
+  </div>
+  <div class="foot"><span>COINFLOW × LIEFLAT MONO · MOTION STUDY</span><span>2026.05</span></div>
+</div>
+<script>
+/* CoinFlow × Lieflat Mono — stats chart primitives + motion timeline.
+   Mounted on any element with [data-chart]. Deterministic (rnd), no random. */
+(function () {
+  const ease = t => 1 - Math.pow(1 - t, 4); // quarticOut
+  const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+  const rnd = (i, k) => Math.abs(((i * 73856093) ^ (k * 19349663)) % 1000) / 1000;
+  const fmt = n => Math.round(n).toLocaleString('en-US');
+  const polar = (cx, cy, r, deg) => {
+    const a = (deg - 90) * Math.PI / 180;
+    return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+  };
+
+  const anims = [];
+  const builders = {};
+
+  /* ── 01 · tick donut（分类占比） ───────────────────────── */
+  builders.donut = root => {
+    const cx = 150, cy = 96, r0 = 46, n = 64;
+    const shares = [0.32, 0.20, 0.14];
+    const shades = ['--L1', '--L3', '--L4'];
+    const legend = [
+      ['餐饮', '32%', '--L1'],
+      ['交通', '20%', '--L3'],
+      ['购物', '14%', '--L4'],
+      ['其他', '34%', '--L7'],
+    ];
+    let base = '', over = '';
+    for (let i = 0; i < n; i++) {
+      const deg = (i / n) * 360;
+      const len = 9 + rnd(i, 5) * 10;
+      const [x1, y1] = polar(cx, cy, r0, deg);
+      const [x2, y2] = polar(cx, cy, r0 + len, deg);
+      const seg = `${+x1.toFixed(2)} ${+y1.toFixed(2)} ${+x2.toFixed(2)} ${+y2.toFixed(2)}`;
+      base += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="var(--grid)" stroke-width="2.6" stroke-linecap="round"/>`;
+      const frac = i / n;
+      let shade = '--L7', acc = 0;
+      for (let s = 0; s < shares.length; s++) { acc += shares[s]; if (frac < acc) { shade = shades[s]; break; } }
+      over += `<line class="tick-ink" data-i="${i}" x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="var(${shade})" stroke-width="2.6" stroke-linecap="round" style="opacity:0"/>`;
+    }
+    const lg = legend.map((l, i) => {
+      const x = 28 + i * 62;
+      return `<circle cx="${x}" cy="${190}" r="2.6" fill="var(${l[2]})"/>` +
+        `<text x="${x + 8}" y="193" font-size="8.5" fill="var(--muted)">${l[0]} ${l[1]}</text>`;
+    }).join('');
+    root.innerHTML = `<svg viewBox="0 0 300 205" class="cv">
+      ${base}${over}
+      <text x="150" y="94" text-anchor="middle" font-size="30" font-weight="800" fill="var(--ink)">32%</text>
+      <text x="150" y="113" text-anchor="middle" font-size="9" fill="var(--muted)">餐饮 · 占比第一</text>
+      ${lg}
+    </svg>`;
+    const ticks = [...root.querySelectorAll('.tick-ink')];
+    anims.push(t => {
+      ticks.forEach((el, i) => {
+        const p = ease(clamp((t - (250 + i * 9)) / 320));
+        el.style.opacity = p;
+      });
+    });
+  };
+
+  /* ── 02 · hairline trend（发丝折线） ───────────────────── */
+  builders.trend = root => {
+    const x0 = 20, x1 = 282, yBase = 150, hMax = 112;
+    const n = 31;
+    const vals = [];
+    for (let i = 0; i < n; i++) {
+      const v = 0.28 + (i / (n - 1)) * 0.38 + 0.18 * Math.sin(i * 0.62) + 0.09 * rnd(i, 2);
+      vals.push(clamp(v, 0.08, 0.96));
+    }
+    const pts = vals.map((v, i) => [x0 + (i / (n - 1)) * (x1 - x0), yBase - v * hMax]);
+    const d = pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(' ');
+    const dots = [];
+    for (let i = 3; i < n; i += 4) {
+      dots.push(`<circle class="t-dot" cx="${pts[i][0].toFixed(1)}" cy="${pts[i][1].toFixed(1)}" r="2.7" fill="var(--ink)" style="opacity:0"/>`);
+    }
+    const avg = vals.reduce((a, b) => a + b, 0) / n;
+    const yAvg = yBase - avg * hMax;
+    const ticks = pts.filter((_, i) => i % 5 === 0 || i === n - 1)
+      .map(p => `<line x1="${p[0].toFixed(1)}" y1="${yBase}" x2="${p[0].toFixed(1)}" y2="${yBase + 4}" stroke="var(--grid)" stroke-width="1"/>`).join('');
+    root.innerHTML = `<svg viewBox="0 0 300 200" class="cv">
+      <line x1="12" y1="${yBase}" x2="288" y2="${yBase}" stroke="var(--grid)" stroke-width="1"/>${ticks}
+      <line x1="12" y1="${yAvg.toFixed(1)}" x2="288" y2="${yAvg.toFixed(1)}" stroke="var(--faint)" stroke-width="0.8" stroke-dasharray="2 5"/>
+      <text x="20" y="${(yAvg - 5).toFixed(1)}" font-size="8" fill="var(--muted)">日均 ¥154</text>
+      <path class="t-line" d="${d}" fill="none" stroke="var(--ink)" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" style="opacity:0"/>
+      ${dots.join('')}
+      <text x="${x0}" y="170" font-size="8.5" fill="var(--muted)">5/1</text>
+      <text x="151" y="170" text-anchor="middle" font-size="8.5" fill="var(--muted)">5/15</text>
+      <text x="${x1}" y="170" text-anchor="end" font-size="8.5" fill="var(--muted)">5/31</text>
+    </svg>`;
+    const line = root.querySelector('.t-line');
+    const len = line.getTotalLength();
+    const dotEls = [...root.querySelectorAll('.t-dot')];
+    anims.push(t => {
+      const p = ease(clamp((t - 450) / 900));
+      line.style.opacity = 1;
+      line.style.strokeDasharray = len;
+      line.style.strokeDashoffset = len * (1 - p);
+      const step = (i) => ease(clamp((t - (450 + (i + 1) * (900 / (dotEls.length + 1)) * 0.85)) / 240));
+      dotEls.forEach((el, i) => {
+        const q = step(i);
+        el.style.opacity = q;
+        el.style.transformBox = 'fill-box';
+        el.style.transformOrigin = 'center';
+        el.style.transform = `scale(${0.4 + 0.6 * q})`;
+      });
+    });
+  };
+
+  /* ── 03 · rung bars（刻度柱） ───────────────────────────── */
+  builders.bars = root => {
+    const vals = [38, 26, 18, 12];
+    const labels = ['餐饮', '交通', '购物', '娱乐'];
+    const rungs = vals.map(v => Math.max(1, Math.round(v / 4)));
+    const xs = [58, 122, 186, 250];
+    const w = 24, step = 7, rh = 3.4, yBase = 154;
+    let body = '';
+    let labelHtml = '';
+    rungs.forEach((n, b) => {
+      for (let j = 0; j < n; j++) {
+        const y = yBase - (j + 1) * step;
+        body += `<rect class="rung" data-bar="${b}" data-j="${j}" x="${xs[b] - w / 2}" y="${y.toFixed(1)}" width="${w}" height="${rh}" rx="1.7" fill="var(--ink)" style="opacity:0"/>`;
+      }
+      const top = yBase - n * step - 9;
+      labelHtml += `<text class="rung-val" data-bar="${b}" x="${xs[b]}" y="${top.toFixed(1)}" text-anchor="middle" font-size="9" font-weight="800" fill="var(--ink)" style="opacity:0">¥${vals[b] * 4}</text>`;
+      labelHtml += `<text x="${xs[b]}" y="170" text-anchor="middle" font-size="8.5" fill="var(--muted)">${labels[b]}</text>`;
+    });
+    root.innerHTML = `<svg viewBox="0 0 300 200" class="cv">
+      <line x1="30" y1="${yBase}" x2="280" y2="${yBase}" stroke="var(--grid)" stroke-width="1"/>
+      ${body}${labelHtml}
+    </svg>`;
+    const rungEls = [...root.querySelectorAll('.rung')];
+    const valEls = [...root.querySelectorAll('.rung-val')];
+    anims.push(t => {
+      rungEls.forEach(el => {
+        const b = +el.dataset.bar, j = +el.dataset.j;
+        const p = ease(clamp((t - (420 + b * 100 + j * 38)) / 300));
+        el.style.opacity = p;
+        el.style.transform = `translateY(${(1 - p) * 4}px)`;
+      });
+      valEls.forEach(el => {
+        const b = +el.dataset.bar;
+        const p = ease(clamp((t - (420 + b * 100 + rungs[b] * 38)) / 260));
+        el.style.opacity = p;
+      });
+    });
+  };
+
+  /* ── 04 · gauge arc（预算进度） ─────────────────────────── */
+  builders.gauge = root => {
+    const cx = 150, cy = 112, r0 = 58, n = 48, sweep = 240, start = 150;
+    const pct = 0.62, inkN = Math.round(n * pct);
+    let base = '', over = '';
+    for (let i = 0; i < n; i++) {
+      const deg = start + (i / (n - 1)) * sweep;
+      const len = 8 + rnd(i, 4) * 5;
+      const [x1, y1] = polar(cx, cy, r0, deg);
+      const [x2, y2] = polar(cx, cy, r0 + len, deg);
+      base += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="var(--grid)" stroke-width="2.6" stroke-linecap="round"/>`;
+      if (i < inkN) {
+        over += `<line class="tick-ink" data-i="${i}" x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="var(--ink)" stroke-width="2.6" stroke-linecap="round" style="opacity:0"/>`;
+      }
+    }
+    const [lx, ly] = polar(cx, cy, r0 + 22, start);
+    const [rx, ry] = polar(cx, cy, r0 + 22, start + sweep);
+    root.innerHTML = `<svg viewBox="0 0 300 200" class="cv">
+      ${base}${over}
+      <circle class="gauge-dot" cx="0" cy="0" r="3.4" fill="var(--ink)" style="opacity:0"/>
+      <text class="gauge-val" x="${cx}" y="${cy + 4}" text-anchor="middle" font-size="34" font-weight="800" fill="var(--ink)">0%</text>
+      <text x="${cx}" y="${cy + 22}" text-anchor="middle" font-size="9" fill="var(--muted)">预算已用</text>
+      <text x="${cx}" y="${cy + 35}" text-anchor="middle" font-size="8.5" fill="var(--muted)">¥4,624 / ¥7,460</text>
+      <text x="${lx.toFixed(1)}" y="${(ly + 12).toFixed(1)}" text-anchor="middle" font-size="8" fill="var(--muted)">0</text>
+      <text x="${rx.toFixed(1)}" y="${(ry + 12).toFixed(1)}" text-anchor="middle" font-size="8" fill="var(--muted)">100</text>
+    </svg>`;
+    const ticks = [...root.querySelectorAll('.tick-ink')];
+    const dotEl = root.querySelector('.gauge-dot');
+    const valEl = root.querySelector('.gauge-val');
+    anims.push(t => {
+      const p = ease(clamp((t - 650) / 900));
+      ticks.forEach((el, i) => { el.style.opacity = clamp(p * inkN - i, 0, 1); });
+      const deg = start + sweep * pct * p;
+      const [dx, dy] = polar(cx, cy, r0 + 5, deg);
+      dotEl.setAttribute('cx', dx.toFixed(1));
+      dotEl.setAttribute('cy', dy.toFixed(1));
+      dotEl.style.opacity = p > 0.01 ? 1 : 0;
+      valEl.textContent = Math.round(62 * p) + '%';
+    });
+  };
+
+  /* ── 05 · calendar heatmap（日历热力） ──────────────────── */
+  builders.heat = root => {
+    const cols = 7, rows = 6, size = 22, gap = 7;
+    const x0 = (300 - (cols * size + (cols - 1) * gap)) / 2;
+    const y0 = 18;
+    let cells = '';
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const i = r * cols + c;
+        const lvl = 1 + Math.floor(rnd(i, 3) * 7); // 1..7
+        cells += `<rect class="hcell" data-i="${i}" x="${x0 + c * (size + gap)}" y="${y0 + r * (size + gap)}" width="${size}" height="${size}" rx="6" fill="var(--L${lvl})" style="opacity:0"/>`;
+      }
+    }
+    const legend = [7, 6, 5, 4, 3, 2, 1].map((l, i) =>
+      `<rect x="${214 + i * 10}" y="196" width="7" height="7" rx="2" fill="var(--L${l})"/>`).join('');
+    root.innerHTML = `<svg viewBox="0 0 300 210" class="cv">
+      <text x="${x0}" y="12" font-size="8" fill="var(--muted)">5 月 · 每日支出</text>
+      ${cells}
+      <text x="200" y="203" text-anchor="end" font-size="8" fill="var(--muted)">少</text>${legend}
+      <text x="288" y="203" text-anchor="end" font-size="8" fill="var(--muted)">多</text>
+    </svg>`;
+    const cellEls = [...root.querySelectorAll('.hcell')];
+    anims.push(t => {
+      cellEls.forEach((el, i) => {
+        const p = ease(clamp((t - (500 + i * 14)) / 300));
+        el.style.opacity = p;
+        el.style.transformBox = 'fill-box';
+        el.style.transformOrigin = 'center';
+        el.style.transform = `scale(${0.5 + 0.5 * p})`;
+      });
+    });
+  };
+
+  /* ── 06 · rank tick rows（排行刻度） ─────────────────────── */
+  builders.rank = root => {
+    const rows = [
+      ['公司食堂', 1240, 0.88],
+      ['打车上班', 870, 0.66],
+      ['便利店', 520, 0.48],
+      ['咖啡', 310, 0.34],
+      ['水果', 180, 0.22],
+    ];
+    const nT = 32, x0 = 76, sp = 5.6, y0 = 34, dy = 32;
+    let s = '';
+    rows.forEach((r, ri) => {
+      const y = y0 + ri * dy;
+      const inkN = Math.round(r[2] * nT);
+      s += `<text x="16" y="${y + 3}" font-size="9" fill="var(--ink)">${r[0]}</text>`;
+      s += `<text class="row-val" data-row="${ri}" x="290" y="${y + 3}" text-anchor="end" font-size="8.5" fill="var(--muted)" style="opacity:0">¥${fmt(r[1])}</text>`;
+      for (let j = 0; j < nT; j++) {
+        const x = x0 + j * sp;
+        s += `<line x1="${x.toFixed(1)}" y1="${y - 5}" x2="${x.toFixed(1)}" y2="${y + 5}" stroke="var(--grid)" stroke-width="2" stroke-linecap="round"/>`;
+        if (j < inkN) {
+          s += `<line class="r-tick" data-row="${ri}" data-j="${j}" x1="${x.toFixed(1)}" y1="${y - 5}" x2="${x.toFixed(1)}" y2="${y + 5}" stroke="var(--ink)" stroke-width="2" stroke-linecap="round" style="opacity:0"/>`;
+        }
+      }
+    });
+    root.innerHTML = `<svg viewBox="0 0 300 195" class="cv">${s}</svg>`;
+    const tickEls = [...root.querySelectorAll('.r-tick')];
+    const valEls = [...root.querySelectorAll('.row-val')];
+    anims.push(t => {
+      tickEls.forEach(el => {
+        const ri = +el.dataset.row, j = +el.dataset.j;
+        const p = ease(clamp((t - (520 + ri * 90 + j * 6)) / 200));
+        el.style.opacity = p;
+      });
+      valEls.forEach(el => {
+        const ri = +el.dataset.row;
+        el.style.opacity = ease(clamp((t - (520 + ri * 90 + 400)) / 260));
+      });
+    });
+  };
+
+  /* ── motion-only: icon pop / tab pill / press / count-up ── */
+  const INK = [28, 28, 26], PAPER = [240, 239, 235];
+  const mix = (a, b, w) => `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * w)).join(',')})`;
+
+  function initMotion() {
+    const pops = [...document.querySelectorAll('.pop-item')];
+    if (pops.length) {
+      anims.push(t => {
+        pops.forEach((el, i) => {
+          const s = el.dataset.start !== undefined ? +el.dataset.start : 80 + i * 45;
+          const p = ease(clamp((t - s) / 500));
+          el.style.opacity = p;
+          el.style.transform = `translateY(${(1 - p) * 8}px) scale(${0.72 + 0.28 * p})`;
+        });
+      });
+    }
+
+    const pill = document.querySelector('.tabpill');
+    const tabs = [...document.querySelectorAll('.tabitem')];
+    if (pill && tabs.length) {
+      const target = pill.dataset.target !== undefined ? +pill.dataset.target : 3;
+      const rects = tabs.map(el => {
+        const r = el.getBoundingClientRect();
+        const pr = pill.parentElement.getBoundingClientRect();
+        return { cx: r.left - pr.left + r.width / 2, cy: r.top - pr.top, w: r.width, h: r.height };
+      });
+      pill.style.width = rects[0].w + 'px';
+      pill.style.height = (rects[0].h - 8) + 'px';
+      pill.style.top = (rects[0].cy + 4) + 'px';
+      pill.style.left = (rects[0].cx - rects[0].w / 2) + 'px';
+      anims.push(t => {
+        const p = ease(clamp((t - 420) / 560));
+        const cx = rects[0].cx + (rects[target].cx - rects[0].cx) * p;
+        pill.style.transform = `translateX(${(cx - rects[0].cx).toFixed(2)}px)`;
+        tabs.forEach((el, i) => {
+          const w = clamp(1 - Math.abs(cx - rects[i].cx) / (rects[i].w * 0.52));
+          el.style.color = mix(INK, PAPER, w);
+        });
+      });
+    }
+
+    const press = [...document.querySelectorAll('.press-item')];
+    if (press.length) {
+      anims.push(t => {
+        press.forEach((el, i) => {
+          const s = el.dataset.start !== undefined ? +el.dataset.start : 1300 + i * 100;
+          const u = clamp((t - s) / 260);
+          const sc = 1 - 0.11 * Math.sin(Math.PI * u);
+          el.style.transform = `scale(${sc.toFixed(3)})`;
+        });
+      });
+    }
+
+    const counts = [...document.querySelectorAll('[data-count]')];
+    if (counts.length) {
+      anims.push(t => {
+        counts.forEach(el => {
+          const target = +el.dataset.target;
+          const s = +(el.dataset.start || 200);
+          const dur = +(el.dataset.dur || 900);
+          const p = ease(clamp((t - s) / dur));
+          const prefix = el.dataset.prefix || '';
+          const suffix = el.dataset.suffix || '';
+          const val = target * p;
+          const text = el.dataset.decimals ? val.toFixed(+el.dataset.decimals) : fmt(val);
+          el.textContent = prefix + text + suffix;
+        });
+      });
+    }
+  }
+
+  function renderAt(t) {
+    anims.forEach(fn => fn(t));
+  }
+
+  function init() {
+    document.querySelectorAll('[data-chart]').forEach(root => {
+      const name = root.dataset.chart;
+      if (builders[name]) builders[name](root);
+    });
+    const mode = document.body.dataset.mode || 'static';
+    if (mode === 'motion') initMotion();
+    const params = new URLSearchParams(location.search);
+    if (mode === 'motion' && params.has('t')) {
+      renderAt(Number(params.get('t')));
+      return;
+    }
+    if (mode === 'motion') {
+      const END = 2600, HOLD = 900, CYCLE = END + HOLD;
+      let t0 = null;
+      const tick = ts => {
+        if (t0 === null) t0 = ts;
+        const raw = (ts - t0) % CYCLE;
+        renderAt(raw > END ? END : raw);
+        requestAnimationFrame(tick);
+      };
+      renderAt(0);
+      requestAnimationFrame(tick);
+    } else {
+      renderAt(1e9);
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
+
+</script>
+</body></html>

@@ -1,0 +1,429 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>CoinFlow × Lieflat Mono · 多色模式图标</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#F0EFEB; --ink:#1C1C1A; --muted:#8F8E88; --faint:#C6C5BF; --grid:#DEDDD6;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+body{background:var(--bg);color:var(--ink);font-family:'Inter','PingFang SC','Hiragino Sans GB',sans-serif;padding:40px 48px 46px}
+.page{max-width:1340px;margin:0 auto}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:24px;margin-bottom:22px}
+h1{font-size:30px;font-weight:800;letter-spacing:-.01em}
+.lede{font-size:13px;line-height:1.78;color:var(--muted);max-width:900px;margin-top:10px}
+.meta{font-size:9px;line-height:1.9;letter-spacing:.16em;color:var(--faint);text-align:right;white-space:nowrap;padding-top:4px}
+.rulebar{display:flex;flex-wrap:wrap;border:1px solid var(--grid);border-radius:16px;background:#F7F7F4;margin-bottom:20px;overflow:hidden}
+.rulebar .r{flex:1 1 0;min-width:190px;padding:12px 16px;border-right:1px solid var(--grid);display:flex;gap:10px;align-items:baseline}
+.rulebar .r:last-child{border-right:none}
+.rulebar .no{font-size:9px;letter-spacing:.12em;color:var(--faint)}
+.rulebar b{font-size:11px;font-weight:700;letter-spacing:.02em}
+.rulebar span.t{font-size:10px;color:var(--muted);line-height:1.5}
+.theme{
+  position:relative;border-radius:24px;padding:26px 28px 24px;margin-bottom:18px;
+  background:var(--tbg);color:var(--ttxt);border:1px solid var(--tline);
+  --ink:var(--tdata); --muted:var(--tmut); --faint:var(--tfaint); --grid:var(--tline);
+  --L1:var(--tcat1); --L3:var(--tcat2); --L4:var(--tcat3); --L7:var(--tcat4);
+}
+.theme.porcelain{--tbg:#F7F2EB;--ttxt:#081F5C;--tmut:rgba(8,31,92,.60);--tline:rgba(8,31,92,.16);--tdata:#334EAC;--tdata2:#7096D1;--tfaint:#BAD6EB;--thero:#081F5C;--tcat1:#081F5C;--tcat2:#334EAC;--tcat3:#7096D1;--tcat4:#BAD6EB;--ticon:#081F5C;--ticonhair:#7096D1;--theroicon:#081F5C}
+.theme.palm{--tbg:#F0EFEB;--ttxt:#58402E;--tmut:rgba(88,64,46,.60);--tline:rgba(88,64,46,.16);--tdata:#43593B;--tdata2:#77835A;--tfaint:#ACAD79;--thero:#D4A017;--tcat1:#43593B;--tcat2:#77835A;--tcat3:#ACAD79;--tcat4:#F2D17E;--ticon:#43593B;--ticonhair:#77835A;--theroicon:#D4A017}
+.theme.wire{--tbg:#F0F0EE;--ttxt:#1F1E1C;--tmut:rgba(31,30,28,.60);--tline:rgba(31,30,28,.16);--tdata:#22211F;--tdata2:#8F8E86;--tfaint:#C0BFB7;--thero:#F5572F;--tcat1:#F5572F;--tcat2:#22211F;--tcat3:#8F8E86;--tcat4:#C0BFB7;--ticon:#22211F;--ticonhair:#8F8E86;--theroicon:#F5572F}
+.thead{display:flex;align-items:flex-start;gap:20px;flex-wrap:wrap}
+.brandmark{display:flex;align-items:center;gap:8px;color:var(--ttxt);padding-top:2px}
+.brandmark svg{width:30px;height:30px}
+.brandmark span{font-size:13px;font-weight:700;letter-spacing:-.01em}
+.tname h2{font-family:'Songti SC','Noto Serif SC','Source Han Serif SC',serif;font-size:24px;font-weight:700;letter-spacing:.01em;display:flex;align-items:baseline;gap:10px}
+.tname h2 em{font-style:normal;font-family:'Inter',sans-serif;font-size:10px;font-weight:600;letter-spacing:.16em;color:var(--tmut)}
+.tname p{font-size:11px;line-height:1.7;color:var(--tmut);margin-top:5px;max-width:470px}
+.swatches{margin-left:auto;display:flex;gap:6px;padding-top:2px}
+.sw{width:58px}
+.sw i{display:block;height:26px;border-radius:7px;border:1px solid rgba(0,0,0,.08)}
+.sw b{display:block;font-size:7px;font-weight:700;letter-spacing:.1em;color:var(--tmut);margin-top:4px}
+.sw span{display:block;font-size:7.5px;letter-spacing:.02em;color:var(--tmut);font-variant-numeric:tabular-nums;margin-top:1px}
+.tbody{display:grid;grid-template-columns:1.22fr 1fr 1fr;gap:22px;align-items:center;margin-top:18px;padding-top:18px;border-top:1px solid var(--tline)}
+.iconset{--muted:var(--tmut);--faint:var(--ticonhair);--hair:var(--ticonhair);--slot:var(--tbg);display:grid;grid-template-columns:repeat(5,1fr);gap:10px 6px}
+.ic{display:flex;flex-direction:column;align-items:center;text-align:center}
+.ic .glyph{width:30px;height:30px;color:var(--ticon);display:flex;align-items:center;justify-content:center}
+.ic .glyph svg{width:30px;height:30px}
+.ic.hero .glyph{color:var(--theroicon)}
+.ic .cn{font-size:10px;font-weight:600;margin-top:5px;color:var(--ttxt);letter-spacing:.02em}
+.ic .en{font-size:7px;color:var(--tmut);letter-spacing:.1em;margin-top:2px}
+.ic.hero .cn::after{content:'';display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--theroicon);margin-left:4px;vertical-align:1px}
+/* color-mode ink rule: hairline detail strokes get ×1.8 boost */
+.iconset svg [stroke="var(--hair)"]{stroke-width:2}
+.chartbox{border-left:1px solid var(--tline);padding-left:18px;min-width:0}
+.chartbox .ch{display:flex;justify-content:space-between;align-items:baseline;font-size:10px;font-weight:600;margin-bottom:4px}
+.chartbox .ch em{font-style:normal;font-size:7px;letter-spacing:.12em;color:var(--tmut);font-weight:500}
+.chartbox .chart{max-width:290px}
+.chartbox .cv{width:100%;display:block}
+.theme .chart text{fill:var(--tmut)}
+.theme .chart text[font-weight="800"]{fill:var(--ttxt)}
+.tnote{font-size:10px;line-height:1.65;color:var(--tmut);margin-top:16px;padding-top:12px;border-top:1px solid var(--tline);display:flex;justify-content:space-between;gap:20px}
+.tnote b{color:var(--ttxt);font-weight:600}
+.foot{display:flex;justify-content:space-between;gap:20px;font-size:9.5px;color:var(--faint);letter-spacing:.06em;margin-top:22px}
+@media (max-width:900px){.tbody{grid-template-columns:1fr}.chartbox{border-left:none;padding-left:0;border-top:1px solid var(--tline);padding-top:14px}.swatches{margin-left:0}}
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div>
+      <h1>CoinFlow × Lieflat Mono · 多色模式图标</h1>
+      <div class="lede">按 color-presets.js 的三套预设（青瓷蓝 / 椰林绿 / 编辑部红）重绘同一套 24×24 图标与数据图形。几何与 Mono 稿完全一致，只替换颜色变量，并执行彩色规则：发丝线宽 ×1.8、透明度地板 .85、每图至少 3 个色阶、颜色必须连接真实维度、强调色每图只给一个主角。</div>
+    </div>
+    <div class="meta">COLOR MODE<br>ICON STUDY · 24×24<br>2026.05</div>
+  </header>
+
+  <div class="rulebar">
+    <div class="r"><span class="no">01</span><div><b>线宽 ×1.8</b><br><span class="t">发丝细节加粗，放大后不吃掉层级</span></div></div>
+    <div class="r"><span class="no">02</span><div><b>透明度地板 .85</b><br><span class="t">彩色下不靠透明度省墨，先变实</span></div></div>
+    <div class="r"><span class="no">03</span><div><b>每图 ≥ 3 色阶</b><br><span class="t">只用 1–2 色就退回灰阶 / Mono</span></div></div>
+    <div class="r"><span class="no">04</span><div><b>一图一主角</b><br><span class="t">HERO 只出现一次，其余让位</span></div></div>
+    <div class="r"><span class="no">05</span><div><b>颜色 = 真实维度</b><br><span class="t">明度接数值；色相接类目；>6 类目退回 Mono</span></div></div>
+  </div>
+
+  
+  <section class="theme porcelain">
+    <div class="thead">
+      <div class="brandmark"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <path d="M17.4 7.6A7.4 7.4 0 1 0 17.4 16.4" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/>
+    <circle cx="12" cy="12" r="2.5" fill="currentColor"/></svg><span>CoinFlow</span></div>
+      <div class="tname">
+        <h2>青瓷蓝<em>PORCELAIN · porcelain</em></h2>
+        <p>单色相蓝阶 · 明度 = 数值（唯一序数维度）</p>
+      </div>
+      <div class="swatches">
+        <div class="sw"><i style="background:#F7F2EB"></i><b>BG</b><span>#F7F2EB</span></div><div class="sw"><i style="background:#081F5C"></i><b>TXT</b><span>#081F5C</span></div><div class="sw"><i style="background:#334EAC"></i><b>DATA</b><span>#334EAC</span></div><div class="sw"><i style="background:#7096D1"></i><b>DATA2</b><span>#7096D1</span></div><div class="sw"><i style="background:#BAD6EB"></i><b>FAINT</b><span>#BAD6EB</span></div><div class="sw"><i style="background:#081F5C"></i><b>HERO</b><span>#081F5C</span></div>
+      </div>
+    </div>
+    <div class="tbody">
+      <div class="iconset">
+        
+  <div class="ic">
+    <div class="glyph"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <path d="M3.9 10.7 12 3.7l8.1 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="5.9" y="15.2" width="2.8" height="5" rx="1.4" fill="currentColor"/>
+    <rect x="10.6" y="12.2" width="2.8" height="8" rx="1.4" fill="currentColor"/>
+    <rect x="15.3" y="16.6" width="2.8" height="3.6" rx="1.4" fill="currentColor"/></svg></div>
+    <div class="cn">首页</div>
+    <div class="en">HOME</div>
+  </div>
+  <div class="ic">
+    <div class="glyph"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <rect x="4" y="3.4" width="16" height="17.2" rx="2.6" fill="none" stroke="currentColor" stroke-width="1.7"/>
+    <path d="M7.3 8.2h4.2M7.3 12h3.4M7.3 15.8h4.8" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+    <circle cx="16.3" cy="8.2" r="1.15" fill="currentColor"/>
+    <circle cx="16.3" cy="12" r="1.15" fill="currentColor"/>
+    <circle cx="16.3" cy="15.8" r="1.15" fill="currentColor"/></svg></div>
+    <div class="cn">账单</div>
+    <div class="en">RECORDS</div>
+  </div>
+  <div class="ic">
+    <div class="glyph"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <circle cx="8" cy="7.6" r="2.5" fill="currentColor"/>
+    <path d="M4.1 19.8c0-4.1 1.6-6.2 3.9-6.2s3.9 2.1 3.9 6.2Z" fill="currentColor"/>
+    <circle cx="16.6" cy="8.8" r="1.95" fill="none" stroke="currentColor" stroke-width="1.6"/>
+    <path d="M13.7 19.8c0-3.1 1.2-4.8 2.9-4.8s2.9 1.7 2.9 4.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></div>
+    <div class="cn">AA</div>
+    <div class="en">SPLIT</div>
+  </div>
+  <div class="ic">
+    <div class="glyph"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <rect x="3.8" y="13.2" width="3.1" height="7" rx="1.55" fill="currentColor"/>
+    <rect x="8.5" y="9.2" width="3.1" height="11" rx="1.55" fill="currentColor"/>
+    <rect x="13.2" y="4.6" width="3.1" height="15.6" rx="1.55" fill="currentColor"/>
+    <rect x="17.9" y="11" width="3.1" height="9.2" rx="1.55" fill="currentColor"/></svg></div>
+    <div class="cn">统计</div>
+    <div class="en">STATS</div>
+  </div>
+  <div class="ic">
+    <div class="glyph"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <circle cx="12" cy="7.6" r="3.1" fill="currentColor"/>
+    <path d="M4.7 20c0-4.3 2.5-6.5 7.3-6.5s7.3 2.2 7.3 6.5Z" fill="currentColor"/></svg></div>
+    <div class="cn">我的</div>
+    <div class="en">ME</div>
+  </div>
+  <div class="ic">
+    <div class="glyph"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <path d="M4 12h16c0 4.5-3.6 7.8-8 7.8S4 16.5 4 12Z" fill="currentColor"/>
+    <path d="M8.5 4.3v3.2M12 3.4v4.2M15.5 4.3v3.2" fill="none" stroke="var(--hair)" stroke-width="1.5" stroke-linecap="round"/>
+    <path d="M7.6 21.1h8.8" fill="none" stroke="var(--hair)" stroke-width="1.2" stroke-linecap="round"/></svg></div>
+    <div class="cn">餐饮</div>
+    <div class="en">FOOD</div>
+  </div>
+  <div class="ic">
+    <div class="glyph"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <rect x="7.6" y="4.6" width="8.8" height="6.2" rx="2.2" fill="currentColor"/>
+    <rect x="3.4" y="9.4" width="17.2" height="7" rx="2.8" fill="currentColor"/>
+    <circle cx="7.8" cy="17.4" r="2.4" fill="currentColor"/>
+    <circle cx="16.2" cy="17.4" r="2.4" fill="currentColor"/></svg></div>
+    <div class="cn">交通</div>
+    <div class="en">TRANSIT</div>
+  </div>
+  <div class="ic">
+    <div class="glyph"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <path d="M8.5 8.4V6.8c0-2 1.4-3.6 3.5-3.6s3.5 1.6 3.5 3.6v1.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+    <rect x="4.5" y="8.4" width="15" height="12.4" rx="2.6" fill="currentColor"/>
+    <circle cx="12" cy="14.6" r="1.6" fill="var(--slot)"/></svg></div>
+    <div class="cn">购物</div>
+    <div class="en">SHOPPING</div>
+  </div>
+  <div class="ic">
+    <div class="glyph"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <circle cx="12" cy="12" r="8.8" fill="currentColor"/>
+    <path d="M10.1 8.3 16.2 12l-6.1 3.7Z" fill="var(--slot)"/></svg></div>
+    <div class="cn">娱乐</div>
+    <div class="en">FUN</div>
+  </div>
+  <div class="ic hero">
+    <div class="glyph"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <path d="M12 4.6v14.8M4.6 12h14.8" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></div>
+    <div class="cn">记一笔</div>
+    <div class="en">ADD</div>
+  </div>
+      </div>
+      <div class="chartbox">
+        <div class="ch"><span>分类占比 · 刻度环</span><em>TICK DONUT</em></div>
+        <div class="chart" data-chart="donut"></div>
+      </div>
+      <div class="chartbox">
+        <div class="ch"><span>日支出趋势 · 发丝折线</span><em>HAIRLINE TREND</em></div>
+        <div class="chart" data-chart="trend"></div>
+      </div>
+    </div>
+    <div class="tnote"><span>加墨执行：主色 #334EAC 承担数据 · 深蓝 #081F5C 做文字与重点 · 发丝 #7096D1（线宽 ×1.8） · 第四段淡蓝 #BAD6EB。只有蓝一个色相，明度就是数值。</span><span><b>HERO = 深蓝，重点不另开色相</b></span></div>
+  </section>
+  <section class="theme palm">
+    <div class="thead">
+      <div class="brandmark"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <path d="M17.4 7.6A7.4 7.4 0 1 0 17.4 16.4" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/>
+    <circle cx="12" cy="12" r="2.5" fill="currentColor"/></svg><span>CoinFlow</span></div>
+      <div class="tname">
+        <h2>椰林绿<em>PALM · palm</em></h2>
+        <p>类目绿阶 · 色相 = 类目 · 琥珀只给唯一主角</p>
+      </div>
+      <div class="swatches">
+        <div class="sw"><i style="background:#F0EFEB"></i><b>BG</b><span>#F0EFEB</span></div><div class="sw"><i style="background:#58402E"></i><b>TXT</b><span>#58402E</span></div><div class="sw"><i style="background:#43593B"></i><b>DATA</b><span>#43593B</span></div><div class="sw"><i style="background:#77835A"></i><b>DATA2</b><span>#77835A</span></div><div class="sw"><i style="background:#ACAD79"></i><b>FAINT</b><span>#ACAD79</span></div><div class="sw"><i style="background:#D4A017"></i><b>HERO</b><span>#D4A017</span></div>
+      </div>
+    </div>
+    <div class="tbody">
+      <div class="iconset">
+        
+  <div class="ic">
+    <div class="glyph"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <path d="M3.9 10.7 12 3.7l8.1 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="5.9" y="15.2" width="2.8" height="5" rx="1.4" fill="currentColor"/>
+    <rect x="10.6" y="12.2" width="2.8" height="8" rx="1.4" fill="currentColor"/>
+    <rect x="15.3" y="16.6" width="2.8" height="3.6" rx="1.4" fill="currentColor"/></svg></div>
+    <div class="cn">首页</div>
+    <div class="en">HOME</div>
+  </div>
+  <div class="ic">
+    <div class="glyph"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <rect x="4" y="3.4" width="16" height="17.2" rx="2.6" fill="none" stroke="currentColor" stroke-width="1.7"/>
+    <path d="M7.3 8.2h4.2M7.3 12h3.4M7.3 15.8h4.8" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+    <circle cx="16.3" cy="8.2" r="1.15" fill="currentColor"/>
+    <circle cx="16.3" cy="12" r="1.15" fill="currentColor"/>
+    <circle cx="16.3" cy="15.8" r="1.15" fill="currentColor"/></svg></div>
+    <div class="cn">账单</div>
+    <div class="en">RECORDS</div>
+  </div>
+  <div class="ic">
+    <div class="glyph"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <circle cx="8" cy="7.6" r="2.5" fill="currentColor"/>
+    <path d="M4.1 19.8c0-4.1 1.6-6.2 3.9-6.2s3.9 2.1 3.9 6.2Z" fill="currentColor"/>
+    <circle cx="16.6" cy="8.8" r="1.95" fill="none" stroke="currentColor" stroke-width="1.6"/>
+    <path d="M13.7 19.8c0-3.1 1.2-4.8 2.9-4.8s2.9 1.7 2.9 4.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></div>
+    <div class="cn">AA</div>
+    <div class="en">SPLIT</div>
+  </div>
+  <div class="ic">
+    <div class="glyph"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <rect x="3.8" y="13.2" width="3.1" height="7" rx="1.55" fill="currentColor"/>
+    <rect x="8.5" y="9.2" width="3.1" height="11" rx="1.55" fill="currentColor"/>
+    <rect x="13.2" y="4.6" width="3.1" height="15.6" rx="1.55" fill="currentColor"/>
+    <rect x="17.9" y="11" width="3.1" height="9.2" rx="1.55" fill="currentColor"/></svg></div>
+    <div class="cn">统计</div>
+    <div class="en">STATS</div>
+  </div>
+  <div class="ic">
+    <div class="glyph"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <circle cx="12" cy="7.6" r="3.1" fill="currentColor"/>
+    <path d="M4.7 20c0-4.3 2.5-6.5 7.3-6.5s7.3 2.2 7.3 6.5Z" fill="currentColor"/></svg></div>
+    <div class="cn">我的</div>
+    <div class="en">ME</div>
+  </div>
+  <div class="ic">
+    <div class="glyph"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <path d="M4 12h16c0 4.5-3.6 7.8-8 7.8S4 16.5 4 12Z" fill="currentColor"/>
+    <path d="M8.5 4.3v3.2M12 3.4v4.2M15.5 4.3v3.2" fill="none" stroke="var(--hair)" stroke-width="1.5" stroke-linecap="round"/>
+    <path d="M7.6 21.1h8.8" fill="none" stroke="var(--hair)" stroke-width="1.2" stroke-linecap="round"/></svg></div>
+    <div class="cn">餐饮</div>
+    <div class="en">FOOD</div>
+  </div>
+  <div class="ic">
+    <div class="glyph"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <rect x="7.6" y="4.6" width="8.8" height="6.2" rx="2.2" fill="currentColor"/>
+    <rect x="3.4" y="9.4" width="17.2" height="7" rx="2.8" fill="currentColor"/>
+    <circle cx="7.8" cy="17.4" r="2.4" fill="currentColor"/>
+    <circle cx="16.2" cy="17.4" r="2.4" fill="currentColor"/></svg></div>
+    <div class="cn">交通</div>
+    <div class="en">TRANSIT</div>
+  </div>
+  <div class="ic">
+    <div class="glyph"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <path d="M8.5 8.4V6.8c0-2 1.4-3.6 3.5-3.6s3.5 1.6 3.5 3.6v1.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+    <rect x="4.5" y="8.4" width="15" height="12.4" rx="2.6" fill="currentColor"/>
+    <circle cx="12" cy="14.6" r="1.6" fill="var(--slot)"/></svg></div>
+    <div class="cn">购物</div>
+    <div class="en">SHOPPING</div>
+  </div>
+  <div class="ic">
+    <div class="glyph"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <circle cx="12" cy="12" r="8.8" fill="currentColor"/>
+    <path d="M10.1 8.3 16.2 12l-6.1 3.7Z" fill="var(--slot)"/></svg></div>
+    <div class="cn">娱乐</div>
+    <div class="en">FUN</div>
+  </div>
+  <div class="ic hero">
+    <div class="glyph"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <path d="M12 4.6v14.8M4.6 12h14.8" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></div>
+    <div class="cn">记一笔</div>
+    <div class="en">ADD</div>
+  </div>
+      </div>
+      <div class="chartbox">
+        <div class="ch"><span>分类占比 · 刻度环</span><em>TICK DONUT</em></div>
+        <div class="chart" data-chart="donut"></div>
+      </div>
+      <div class="chartbox">
+        <div class="ch"><span>日支出趋势 · 发丝折线</span><em>HAIRLINE TREND</em></div>
+        <div class="chart" data-chart="trend"></div>
+      </div>
+    </div>
+    <div class="tnote"><span>加墨执行：类目用绿阶 CAT4（#43593B / #77835A / #ACAD79 / #F2D17E）· 文字深棕 #58402E · 琥珀 #D4A017 只出现在唯一主角图标（记一笔），不充当普通类目色。</span><span><b>HERO = 琥珀，唯一强调（记一笔）</b></span></div>
+  </section>
+  <section class="theme wire">
+    <div class="thead">
+      <div class="brandmark"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <path d="M17.4 7.6A7.4 7.4 0 1 0 17.4 16.4" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/>
+    <circle cx="12" cy="12" r="2.5" fill="currentColor"/></svg><span>CoinFlow</span></div>
+      <div class="tname">
+        <h2>编辑部红<em>WIRE · wire</em></h2>
+        <p>灰阶 + 单一荧光橙 · 每图一个主角</p>
+      </div>
+      <div class="swatches">
+        <div class="sw"><i style="background:#F0F0EE"></i><b>BG</b><span>#F0F0EE</span></div><div class="sw"><i style="background:#1F1E1C"></i><b>TXT</b><span>#1F1E1C</span></div><div class="sw"><i style="background:#22211F"></i><b>DATA</b><span>#22211F</span></div><div class="sw"><i style="background:#8F8E86"></i><b>DATA2</b><span>#8F8E86</span></div><div class="sw"><i style="background:#C0BFB7"></i><b>FAINT</b><span>#C0BFB7</span></div><div class="sw"><i style="background:#F5572F"></i><b>HERO</b><span>#F5572F</span></div>
+      </div>
+    </div>
+    <div class="tbody">
+      <div class="iconset">
+        
+  <div class="ic">
+    <div class="glyph"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <path d="M3.9 10.7 12 3.7l8.1 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="5.9" y="15.2" width="2.8" height="5" rx="1.4" fill="currentColor"/>
+    <rect x="10.6" y="12.2" width="2.8" height="8" rx="1.4" fill="currentColor"/>
+    <rect x="15.3" y="16.6" width="2.8" height="3.6" rx="1.4" fill="currentColor"/></svg></div>
+    <div class="cn">首页</div>
+    <div class="en">HOME</div>
+  </div>
+  <div class="ic">
+    <div class="glyph"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <rect x="4" y="3.4" width="16" height="17.2" rx="2.6" fill="none" stroke="currentColor" stroke-width="1.7"/>
+    <path d="M7.3 8.2h4.2M7.3 12h3.4M7.3 15.8h4.8" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+    <circle cx="16.3" cy="8.2" r="1.15" fill="currentColor"/>
+    <circle cx="16.3" cy="12" r="1.15" fill="currentColor"/>
+    <circle cx="16.3" cy="15.8" r="1.15" fill="currentColor"/></svg></div>
+    <div class="cn">账单</div>
+    <div class="en">RECORDS</div>
+  </div>
+  <div class="ic">
+    <div class="glyph"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <circle cx="8" cy="7.6" r="2.5" fill="currentColor"/>
+    <path d="M4.1 19.8c0-4.1 1.6-6.2 3.9-6.2s3.9 2.1 3.9 6.2Z" fill="currentColor"/>
+    <circle cx="16.6" cy="8.8" r="1.95" fill="none" stroke="currentColor" stroke-width="1.6"/>
+    <path d="M13.7 19.8c0-3.1 1.2-4.8 2.9-4.8s2.9 1.7 2.9 4.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></div>
+    <div class="cn">AA</div>
+    <div class="en">SPLIT</div>
+  </div>
+  <div class="ic">
+    <div class="glyph"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <rect x="3.8" y="13.2" width="3.1" height="7" rx="1.55" fill="currentColor"/>
+    <rect x="8.5" y="9.2" width="3.1" height="11" rx="1.55" fill="currentColor"/>
+    <rect x="13.2" y="4.6" width="3.1" height="15.6" rx="1.55" fill="currentColor"/>
+    <rect x="17.9" y="11" width="3.1" height="9.2" rx="1.55" fill="currentColor"/></svg></div>
+    <div class="cn">统计</div>
+    <div class="en">STATS</div>
+  </div>
+  <div class="ic">
+    <div class="glyph"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <circle cx="12" cy="7.6" r="3.1" fill="currentColor"/>
+    <path d="M4.7 20c0-4.3 2.5-6.5 7.3-6.5s7.3 2.2 7.3 6.5Z" fill="currentColor"/></svg></div>
+    <div class="cn">我的</div>
+    <div class="en">ME</div>
+  </div>
+  <div class="ic">
+    <div class="glyph"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <path d="M4 12h16c0 4.5-3.6 7.8-8 7.8S4 16.5 4 12Z" fill="currentColor"/>
+    <path d="M8.5 4.3v3.2M12 3.4v4.2M15.5 4.3v3.2" fill="none" stroke="var(--hair)" stroke-width="1.5" stroke-linecap="round"/>
+    <path d="M7.6 21.1h8.8" fill="none" stroke="var(--hair)" stroke-width="1.2" stroke-linecap="round"/></svg></div>
+    <div class="cn">餐饮</div>
+    <div class="en">FOOD</div>
+  </div>
+  <div class="ic">
+    <div class="glyph"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <rect x="7.6" y="4.6" width="8.8" height="6.2" rx="2.2" fill="currentColor"/>
+    <rect x="3.4" y="9.4" width="17.2" height="7" rx="2.8" fill="currentColor"/>
+    <circle cx="7.8" cy="17.4" r="2.4" fill="currentColor"/>
+    <circle cx="16.2" cy="17.4" r="2.4" fill="currentColor"/></svg></div>
+    <div class="cn">交通</div>
+    <div class="en">TRANSIT</div>
+  </div>
+  <div class="ic">
+    <div class="glyph"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <path d="M8.5 8.4V6.8c0-2 1.4-3.6 3.5-3.6s3.5 1.6 3.5 3.6v1.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+    <rect x="4.5" y="8.4" width="15" height="12.4" rx="2.6" fill="currentColor"/>
+    <circle cx="12" cy="14.6" r="1.6" fill="var(--slot)"/></svg></div>
+    <div class="cn">购物</div>
+    <div class="en">SHOPPING</div>
+  </div>
+  <div class="ic">
+    <div class="glyph"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <circle cx="12" cy="12" r="8.8" fill="currentColor"/>
+    <path d="M10.1 8.3 16.2 12l-6.1 3.7Z" fill="var(--slot)"/></svg></div>
+    <div class="cn">娱乐</div>
+    <div class="en">FUN</div>
+  </div>
+  <div class="ic hero">
+    <div class="glyph"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <path d="M12 4.6v14.8M4.6 12h14.8" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></div>
+    <div class="cn">记一笔</div>
+    <div class="en">ADD</div>
+  </div>
+      </div>
+      <div class="chartbox">
+        <div class="ch"><span>分类占比 · 刻度环</span><em>TICK DONUT</em></div>
+        <div class="chart" data-chart="donut"></div>
+      </div>
+      <div class="chartbox">
+        <div class="ch"><span>日支出趋势 · 发丝折线</span><em>HAIRLINE TREND</em></div>
+        <div class="chart" data-chart="trend"></div>
+      </div>
+    </div>
+    <div class="tnote"><span>加墨执行：所有结构用墨与灰阶（#22211F / #8F8E86 / #C0BFB7，线宽 ×1.8）· 荧光橙 #F5572F 每个视图只给一个主角（记一笔 / 环图第一段）；其余全部退回灰阶。</span><span><b>HERO = 荧光橙，唯一主角（记一笔）</b></span></div>
+  </section>
+
+  <div class="foot">
+    <span>COLOR PRESETS · PORCELAIN / PALM / WIRE · INK BOOST (STROKE ×1.8, OPACITY FLOOR .85)</span>
+    <span>2026.05 · COINFLOW</span>
+  </div>
+</div>
+<script src="stats-client.js"></script>
+</body>
+</html>
